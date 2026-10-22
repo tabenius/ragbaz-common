@@ -338,6 +338,16 @@ the current model when local imports contain invalid UTF-8. Upgrade Playwright
 and the locked fast-uri dependency after npm audit findings. Fragment remains an
 isolated draft package, not a publication service or an authorization system.
 
+### 2026-10-22 — opt-in data-only CAD study renderer
+
+Original generic primitive validator, Three.js communication viewer and bounded
+build delivery. It implements no product route, document, access policy, sensor,
+hardware control or executable authored HTML. Derived presentation requirements
+include static reference poses, deliberate local inspection, CAD/Phong shading
+and reduced-motion support. It is not a CAD kernel or engineering validation.
+The new entry is additive; existing renderer packages and identity contracts are
+unchanged. No private study geometry or commissioning identities are included.
+
 ### 2026-10-22 — active-document checks and lossless local-file loading
 
 Add a quiet, opt-in Document checks drawer section and inert inspection of current
