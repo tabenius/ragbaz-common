@@ -182,6 +182,19 @@ rule, decide deliberately whether this package follows.
 
 ## Changelog
 
+### 2026-11-29 — main integration of the notation semantic contract
+
+Merged `origin/rc-notation-semantics` (`51cdeb0`) into main after checking the
+RAGBAZ Library handoff trail in `docs/NOTATION-SEMANTICS.md` and the branch's
+coordination record: the additive semantic model, capabilities and per-block
+provenance steps assigned to this repository were authorized, while rendering
+stays opt-in and unchanged. The merge reconciled cleanly with publication
+foundation main `31044d6`. `npm ci` and the full suite pass here: 240 tests,
+zero failures and zero skips. Frog task creation was attempted but blocked by
+the shared DB schema lag (15/16 migrations); no shared migration was performed.
+This records Git integration, not independent review, deployment or models for
+plugins other than chess.
+
 ### 2026-11-29 — notation semantic contract: chess model, capabilities, block provenance
 
 Additive. Plugins may declare a semantic model (`parse`, `validate`,
