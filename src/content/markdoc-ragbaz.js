@@ -559,8 +559,8 @@ async function resolveNotations(registry, ast) {
   const interactive = new Set();
   for (const format of wanted) for (const f of resolved.fence(format)?.interactive || []) interactive.add(f);
   // Exact identities for build reports and provenance (which code rendered what).
-  const plugins = [...new Map([...wanted.map(f => resolved.fence(f)), ...[...inline].map(p => resolved.inline(p))].filter(Boolean).map(p => [p.id, { id: p.id, version: p.version, formats: [...p.formats] }])).values()];
-  return { registry, resolved, used, interactive, budget, plugins };
+  const plugins = [...new Map([...wanted.map(f => resolved.fence(f)), ...[...inline].map(p => resolved.inline(p))].filter(Boolean).map(p => [p.id, { id: p.id, version: p.version, formats: [...p.formats], ...(p.model ? { model: p.model.schema } : {}), ...(p.capabilities?.length ? { capabilities: p.capabilities.map(c => ({ ...c })) } : {}) }])).values()];
+  return { registry, resolved, used, interactive, budget, plugins, blocks: [] };
 }
 
 /** Lazy, host-owned declarative registry. Only used families are resolved. */
@@ -647,7 +647,13 @@ export async function renderDocument(source, options = {}) {
       const format = node.attributes.language;
       const notation = notations?.resolved.fence(format);
       if (notation) {
-        try { return toTag(notations.registry.renderFence(notation, format, source, { diagnose, budget: notations.budget })); } catch (error) { return refuse(node, error.message); }
+        // One provenance record per block: identities and digests, never source text.
+        const block = { index: notations.blocks.length + 1, format, plugin: notation.id, version: notation.version, model: null, scope: null, outcome: 'refused', source };
+        notations.blocks.push(block);
+        try {
+          const tree = notations.registry.renderFence(notation, format, source, { diagnose, budget: notations.budget, record: r => { block.model = r.schema; block.scope = r.scope; block.outcome = r.partial ? 'partial' : 'rendered'; } });
+          return toTag(tree);
+        } catch (error) { block.outcome = 'refused'; return refuse(node, error.message); }
       }
       if (visualization && VISUALIZATION_FORMATS.includes(format)) {
         const index = ++visualizationIndex;
@@ -691,6 +697,7 @@ export async function renderDocument(source, options = {}) {
     try { checkData(Object.values(node.attributes)); } catch { throw new Error('Executable expressions or unsafe AST attributes refused'); }
   }
   const tree = Markdoc.transform(ast, config);
+  const notationBlocks = notations ? await Promise.all(notations.blocks.map(async ({ source, ...block }) => ({ ...block, sourceSHA256: await sha256(new TextEncoder().encode(source)) }))) : null;
   const headings = [];
   const identifiers = options.identifiers !== false;
   function render(value, plain = false) {
@@ -748,5 +755,5 @@ export async function renderDocument(source, options = {}) {
     ? `<p class="asset-provenance">Repository: ${safeLink(a.url) ? `<a href="${escapeHTML(safeLink(a.url))}" rel="noreferrer noopener">${escapeHTML(a.title || a.id)}</a>` : escapeHTML(a.id) + ' (unavailable URL)'}</p>`
     : `<p class="unavailable">Logo asset unavailable without explicit embedding: ${escapeHTML(a.id)} · ${escapeHTML(a.alt)}</p>`).join('');
   const html = assetNotes + render(tree);
-  return { html, manifest, headings, diagnostics: [...new Set(diagnostics)], clean: diagnostics.length === 0, usedDialects: used, theme, tree, resolvedRegistry, ...(options.visualizations ? { visualizations } : {}), ...(notations ? { usedNotations: notations.used, notationPlugins: notations.plugins } : {}) };
+  return { html, manifest, headings, diagnostics: [...new Set(diagnostics)], clean: diagnostics.length === 0, usedDialects: used, theme, tree, resolvedRegistry, ...(options.visualizations ? { visualizations } : {}), ...(notations ? { usedNotations: notations.used, notationPlugins: notations.plugins, notationBlocks } : {}) };
 }

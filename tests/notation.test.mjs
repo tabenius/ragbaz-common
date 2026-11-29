@@ -108,7 +108,7 @@ test('render budgets refuse runaway output visibly, per block and per document',
 
 test('render results name the exact plugins used', async () => {
   const r = await renderDocument(fence('chem', 'H2O') + '`san: e4`', { notations: createNotationRegistry() });
-  assert.deepEqual(r.notationPlugins.sort((a, b) => a.id.localeCompare(b.id)), [{ id: 'chem', version: '1', formats: ['chem'] }, { id: 'chess', version: '1', formats: ['chess', 'pgn'] }]);
+  assert.deepEqual(r.notationPlugins.sort((a, b) => a.id.localeCompare(b.id)), [{ id: 'chem', version: '1', formats: ['chem'] }, { id: 'chess', version: '1', formats: ['chess', 'pgn'], model: 'ragbaz.notation.chess/1' }]);
 });
 
 test('invalid notation is refused visibly with a diagnostic, never half-trusted', async () => {
@@ -187,4 +187,101 @@ test('a disposed generation never mounts a late adapter', async () => {
   release({ mount: () => { mounts++; } });
   assert.equal(await pending, 0);
   assert.equal(mounts, 0);
+});
+
+// ---- Semantic contract (proposal step 2–4) --------------------------------
+const MORPHY = '[White "Morphy"]\n[Black "Allies"]\n[Result "1-0"]\n1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 {Initiative.} cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 {#} 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0';
+
+test('chess analysis yields a bounded JSON model, structured diagnostics and a description, without rendering', async () => {
+  const registry = createNotationRegistry();
+  const a = await registry.analyze('pgn', MORPHY);
+  assert.equal(a.schema, 'ragbaz.notation.chess/1');
+  assert.match(a.scope, /legal from the stated start position/);
+  assert.deepEqual(a.diagnostics, []);
+  assert.deepEqual(a.description.counts, { plies: 33, diagrams: 1, comments: 1 });
+  assert.equal(a.description.title, 'Morphy – Allies');
+  assert.deepEqual(JSON.parse(JSON.stringify(a.model)), a.model, 'model is plain JSON');
+  assert.equal(a.model.final, '1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17');
+  const partial = await registry.analyze('pgn', '1. e4 e5 2. Ke3');
+  assert.deepEqual(partial.diagnostics, [{ code: 'chess.illegal-move', severity: 'warning', message: 'Chess: illegal or unreadable move "Ke3" at 2.', location: { ply: 3 } }]);
+  const bad = await registry.analyze('chess', 'e4 e4');
+  assert.equal(bad.diagnostics[0].severity, 'error');
+  assert.equal(await registry.analyze('chem', 'H2O'), null, 'plugins without a model have no analysis');
+  assert.equal(await registry.analyze('unknown', 'x'), null);
+});
+
+test('rendering from a serialized model equals rendering from source', async () => {
+  const registry = createNotationRegistry();
+  const { splitHeader } = await import('../src/content/notation/tree.js');
+  const { plugin } = await import('../src/content/notation/chess.js');
+  for (const [format, source] of [['pgn', MORPHY], ['chess', 'e4 c5 Nf3'], ['chess', '@flip\n@highlight e4 d5\ne4 d5']]) {
+    const a = await registry.analyze(format, source);
+    const fromModel = plugin.renderStatic(JSON.parse(JSON.stringify(a.model)));
+    const { attributes, body } = splitHeader(source, plugin.attributes[format]);
+    assert.deepEqual(fromModel, plugin.render(format, body, attributes), format);
+  }
+});
+
+test('chess export is portable: the exported PGN replays to the same final position', async () => {
+  const registry = createNotationRegistry();
+  const { plugin } = await import('../src/content/notation/chess.js');
+  const { parsePGN, replayPGN } = await import('../src/chess/pgn.js');
+  const { toFEN } = await import('../src/chess/engine.js');
+  for (const source of [MORPHY, '[FEN "4k3/8/8/8/8/8/4P3/4K3 b - - 0 1"]\n1... Kd7 2. e4 Ke6 *']) {
+    const a = await registry.analyze('pgn', source);
+    const exported = plugin.exportData(a.model);
+    assert.equal(exported.schema, 'ragbaz.notation.chess.export/1');
+    assert.equal(exported.complete, true);
+    const replay = replayPGN(parsePGN(exported.pgn));
+    assert.equal(replay.error, null);
+    assert.equal(toFEN(replay.final), a.model.final);
+    assert.equal(exported.positions.at(-1), a.model.final);
+  }
+  const incomplete = plugin.exportData((await registry.analyze('pgn', '1. e4 e5 2. Ke3')).model);
+  assert.equal(incomplete.complete, false);
+  assert.deepEqual(incomplete.moves, ['e4', 'e5']);
+});
+
+test('the semantic contract and capabilities are checked when a plugin loads', async () => {
+  const base = { id: 'x', version: '1', formats: ['x'], render() { return { name: 'p', attributes: {}, children: [] }; } };
+  const ok = { ...base, model: { schema: 'ragbaz.notation.x/1', scope: { x: 'Structure only.' } }, parse: () => ({ schema: 'ragbaz.notation.x/1' }), renderStatic: () => ({ name: 'p', attributes: {}, children: ['ok'] }), capabilities: [{ capability: 'interaction', level: 'degrade', scope: 'screen', reason: 'Optional player.' }] };
+  const load = (plugin) => createNotationRegistry({ plugins: { x: { formats: ['x'], load: async () => ({ plugin }) } } }).resolve({ formats: ['x'] });
+  assert.deepEqual((await load(ok)).fence('x').capabilities, ok.capabilities);
+  for (const bad of [
+    { ...ok, renderStatic: undefined }, { ...ok, parse: undefined },
+    { ...ok, model: { schema: 'chess/1', scope: { x: 'y' } } }, { ...ok, model: { schema: 'ragbaz.notation.x/1', scope: {} } },
+    { ...ok, validate: 'no' }, { ...base, capabilities: [{ capability: 'audio', level: 'degrade', scope: 'screen', reason: 'r' }] },
+    { ...base, capabilities: [{ capability: 'color', level: 'maybe', scope: 'screen', reason: 'r' }] },
+  ]) await assert.rejects(() => load(bad), /does not match its descriptor/);
+  const { checkModel, checkDiagnostics } = await import('../src/content/notation/index.js');
+  assert.throws(() => checkModel({ schema: 'a' }, 'b'), /must carry schema/);
+  assert.throws(() => checkModel({ schema: 'a', n: Infinity }, 'a'), /finite|JSON/);
+  assert.throws(() => checkModel({ schema: 'a', d: new Date() }, 'a'), /plain data/);
+  assert.throws(() => checkDiagnostics([{ code: 'Bad Code', severity: 'error', message: 'm' }]), /malformed/);
+  assert.throws(() => checkDiagnostics([{ code: 'a', severity: 'fatal', message: 'm' }]), /malformed/);
+  // A semantic error refuses the block; a model with the wrong schema is refused.
+  const errors = { ...ok, validate: () => [{ code: 'x.bad', severity: 'error', message: 'nope' }] };
+  const r = await renderDocument('```x\n1\n```\n', { notations: createNotationRegistry({ plugins: { x: { formats: ['x'], load: async () => ({ plugin: errors }) } } }) });
+  assert.ok(r.diagnostics.includes('Notation refused: nope'));
+  const wrong = { ...ok, parse: () => ({ schema: 'ragbaz.notation.other/1' }) };
+  const w = await renderDocument('```x\n1\n```\n', { notations: createNotationRegistry({ plugins: { x: { formats: ['x'], load: async () => ({ plugin: wrong }) } } }) });
+  assert.ok(w.diagnostics.some((d) => /must carry schema/.test(d)));
+});
+
+test('per-block provenance records identities, outcome and a source digest, never source text', async () => {
+  const { createHash } = await import('node:crypto');
+  const blocks = [fence('pgn', MORPHY), fence('pgn', '1. e4 e5 2. Ke3'), fence('chess', 'e4 e4'), fence('drums', 'HH | x- |'), fence('chem', 'SECRETFORMULA')];
+  const r = await renderDocument(blocks.join('\n'), { notations: createNotationRegistry() });
+  const digest = (b) => createHash('sha256').update(b.split('\n').slice(1, -2).join('\n') + '\n').digest('hex');
+  assert.deepEqual(r.notationBlocks.map(({ index, format, plugin, model, outcome }) => ({ index, format, plugin, model, outcome })), [
+    { index: 1, format: 'pgn', plugin: 'chess', model: 'ragbaz.notation.chess/1', outcome: 'rendered' },
+    { index: 2, format: 'pgn', plugin: 'chess', model: 'ragbaz.notation.chess/1', outcome: 'partial' },
+    { index: 3, format: 'chess', plugin: 'chess', model: null, outcome: 'refused' },
+    { index: 4, format: 'drums', plugin: 'drums', model: null, outcome: 'rendered' },
+    { index: 5, format: 'chem', plugin: 'chem', model: null, outcome: 'rendered' },
+  ]);
+  assert.equal(r.notationBlocks[0].sourceSHA256, digest(blocks[0]));
+  assert.match(r.notationBlocks[0].scope, /legal from the stated start position/);
+  assert.doesNotMatch(JSON.stringify(r.notationBlocks), /SECRETFORMULA|Morphy|Ke3/, 'records carry no source text');
+  assert.deepEqual(r.notationPlugins.find((p) => p.id === 'drums').capabilities, [{ capability: 'interaction', level: 'degrade', scope: 'screen', reason: 'Playback needs a click and Web Audio.', fallback: 'The step grid is the complete reading.' }]);
 });

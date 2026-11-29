@@ -1,7 +1,9 @@
 # Notation plugins as a semantic layer — proposal
 
 Status: proposal, 2026-11-29, for review alongside PR #30 (notation plugins) and
-PR #31 (publication foundation). Nothing here changes the current API. It
+PR #31 (publication foundation). Steps 2–4 of the sequence below are now
+implemented additively (chess model, capabilities, per-block provenance);
+see docs/NOTATION.md. The rest remains a proposal. It
 answers the RAGBAZ Library handoff's request to evaluate a semantic plugin
 contract against what already exists, before building anything.
 

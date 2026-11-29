@@ -1,0 +1,39 @@
+protocol: ragbaz-cooperation/0.1
+id: notation-semantics-claude-opus-session-01HL4gvg-001
+task: rc-notation-semantics
+actor:
+  participant: claude-opus-session-01HL4gvg
+  role: implementer
+  session: claude-code-session-01HL4gvgVtQNygaFV4dZtTXf
+context:
+  repository: tabenius/ragbaz-common
+  branch: rc-notation-semantics
+  observed_commit: 1762f2f (origin/main, PR #30 merged)
+kind: result
+status: completed
+basis: observation
+to: [human-owner, chatgpt-publication-foundation]
+reply_to: [coordination/rc-notation-plugins/claude-opus-session-01HL4gvg/003-acknowledgement.yaml]
+summary: Implement steps 2–4 of docs/NOTATION-SEMANTICS.md additively — chess semantic model, Fragment-vocabulary capabilities, per-block render provenance.
+body: |
+  Authorization: the human owner's "continue" after the RAGBAZ Library handoff,
+  whose proposed split assigns semantic plugins, validation and plugin
+  provenance to this participant. Frog is not installed here; no lock held.
+  Observation: rendered HTML and diagnostics for the Dash sample corpus plus
+  illegal-move and set-up-position cases are byte-identical to 1762f2f.
+  Decision (proposed, for review): severity semantics — error refuses a block,
+  warning renders it with a diagnostic, info is recorded only. `audio` is not
+  in Fragment's capability vocabulary; drums declare `interaction: degrade`
+  instead, and adding `audio` to Fragment is left as an open question.
+  Not done: models for other plugins; per-block output digests; the
+  end-to-end synthetic artifact (handoff §14).
+validation:
+  performed:
+    - node --test tests/notation.test.mjs tests/chess.test.mjs
+    - npm test (one pre-existing font-loading browser failure, also on main here)
+    - Byte comparison of rendered HTML and standalone outputs against 1762f2f
+  not_performed:
+    - Independent review
+next:
+  owner: human-owner
+  action: Review the semantic contract and severity semantics; decide on Fragment `audio`.
