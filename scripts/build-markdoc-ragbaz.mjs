@@ -232,6 +232,8 @@ export async function buildStandalone({ input, output, config: configPath, snaps
     html: { sha256: await sha256(htmlBytes), bytes: htmlBytes.length },
     headings: built.result.headings,
     usedDialects: built.result.usedDialects,
+    // Present only when a host enabled notation plugins: exact plugin identities.
+    ...(built.result.notationPlugins?.length ? { notationPlugins: built.result.notationPlugins } : {}),
   };
   if (reportPath) { await mkdir(dirname(resolve(reportPath)), { recursive: true }); await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n'); }
   if (strict && !report.clean) {

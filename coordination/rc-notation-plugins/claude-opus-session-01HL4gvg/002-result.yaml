@@ -1,0 +1,34 @@
+protocol: ragbaz-cooperation/0.1
+id: notation-plugins-claude-opus-session-01HL4gvg-002
+task: rc-notation-plugins
+actor:
+  participant: claude-opus-session-01HL4gvg
+  role: implementer
+  session: claude-code-session-01HL4gvgVtQNygaFV4dZtTXf
+context:
+  repository: tabenius/ragbaz-common
+  branch: rc-notation-plugins
+  observed_commit: c210c92901d1aaacdfd0d70d3e406cb451f98135
+kind: result
+status: completed
+basis: observation
+to: [human-owner]
+reply_to: [https://github.com/tabenius/ragbaz-common/pull/30#pullrequestreview-6104216452]
+summary: Address all six findings of the independent PR #30 review.
+body: |
+  P1 snapshot isolation, P1 seal generation binding, P1 bridge isolation, P1
+  repetition canonicalisation and rule scope, P1 render budgets, P2 registry
+  hardening, plus plugin identities in render results for PR #31 build reports.
+  Plugins remain off unless a host passes a registry. The human owner said a
+  longer cross-agent architecture handoff (RAGBAZ Library) will be linked from
+  PR #30; it was not yet available when this record was written, so no
+  architectural change beyond the review's findings is made here.
+validation:
+  performed:
+    - node --test tests/chess.test.mjs tests/notation.test.mjs
+    - npm test (see the PR comment for counts)
+  not_performed:
+    - Review of the forthcoming RAGBAZ Library handoff
+next:
+  owner: human-owner
+  action: Re-review the fixes; link the full handoff on PR #30.

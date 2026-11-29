@@ -1,0 +1,52 @@
+protocol: ragbaz-cooperation/0.1
+id: notation-plugins-claude-opus-session-01HL4gvg-003
+task: rc-notation-plugins
+actor:
+  participant: claude-opus-session-01HL4gvg
+  role: implementer
+  session: claude-code-session-01HL4gvgVtQNygaFV4dZtTXf
+context:
+  repository: tabenius/ragbaz-common
+  branch: rc-notation-plugins
+  observed_commit: ad911b0
+  base: fa47a2413ea37044eefcbe74b69bd65d30ff7f9d (origin/main unchanged since branching)
+kind: acknowledgement
+status: active
+basis: observation
+to: [human-owner, chatgpt-publication-foundation]
+reply_to: [tabenius/www.ragbaz@5137df1:docs/handoffs/ragbaz-library-claude-pr30.md]
+summary: Accept the proposed split (semantic plugins, validation, rendering, domain models, plugin provenance) and report progress against the handoff's sequence.
+body: |
+  Observation: Frog is not installed in this session; no lock is held. Work is
+  on the rc-notation-plugins review branch; records live here.
+  Sequence status (handoff §12):
+    1. main has no commits after fa47a24; PR #31 read (docs/PUBLICATION-FOUNDATION.md).
+    2. Review findings P1×5 and P2 addressed with regression tests (002-result).
+    3. Plugins remain opt-in; renderDocument output unchanged without a registry.
+    4. Real Vite build: Dash `npm run build:app` with the vendored package
+       code-splits the Markdoc runtime and each plugin; Chromium tests pass.
+       The ragbaz-common demo itself was exercised via an esbuild split bundle,
+       not `npm run demo`.
+    5. Started: build reports carry `notationPlugins` when present (additive;
+       existing reports unchanged).
+    6. Proposal only: docs/NOTATION-SEMANTICS.md maps the suggested
+       parse/validate/describe/renderStatic/exportData contract and Fragment
+       capability vocabulary onto the current API. No API change made.
+    7–8. Not started. Dash integration (notation gallery and an explicit Labs
+       notation preview) is prepared as a separate reviewable PR in
+       RAGBAZ/ragbaz-dash; it does not enable notations in presentations,
+       Mouseion or Thinktank.
+  Inference: the DetCordon pilot's synthetic artifact could be a chess study or
+  annotated incident timeline; to be agreed with the publication-foundation side.
+dependencies:
+  - Dash PR depends on this PR's package contents (vendored tgz from ad911b0 or later).
+validation:
+  performed:
+    - node --test tests/chess.test.mjs tests/notation.test.mjs
+    - npm test, npm run typecheck (counts in the PR comment)
+  not_performed:
+    - Inspection of DocBin #11, Mouseion attestation spec, www.ragbaz #29 (not yet read in this session)
+    - Nostoi integration
+next:
+  owner: human-owner
+  action: Review the semantic-contract proposal's open questions; confirm the split with the publication-foundation agent.

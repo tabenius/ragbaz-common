@@ -230,11 +230,11 @@ const SVG_ATTRIBUTES = Object.freeze({
   svg: ['viewBox', 'width', 'height', 'role', 'aria-labelledby', 'class'],
   g: ['class'], title: ['id'], desc: ['id'], defs: [],
   marker: ['id', 'markerWidth', 'markerHeight', 'refX', 'refY', 'orient', 'markerUnits'],
-  path: ['d', 'fill'], rect: ['x', 'y', 'width', 'height', 'rx', 'fill', 'stroke'],
+  path: ['d', 'fill', 'stroke', 'stroke-width'], rect: ['x', 'y', 'width', 'height', 'rx', 'fill', 'stroke', 'stroke-width'],
   line: ['x1', 'y1', 'x2', 'y2', 'stroke', 'stroke-width', 'marker-end'],
   circle: ['cx', 'cy', 'r', 'fill', 'stroke', 'stroke-width'],
   polyline: ['points', 'fill', 'stroke', 'stroke-width', 'stroke-linejoin'],
-  text: ['x', 'y', 'fill', 'font-size', 'text-anchor', 'font-family'],
+  text: ['x', 'y', 'fill', 'font-size', 'text-anchor', 'font-family', 'font-weight', 'stroke', 'stroke-width', 'paint-order'],
 });
 const numeric = /^-?\d{1,6}(?:\.\d{1,3})?$/;
 const numericList = /^-?\d{1,6}(?:\.\d{1,3})?,-?\d{1,6}(?:\.\d{1,3})?(?: -?\d{1,6}(?:\.\d{1,3})?,-?\d{1,6}(?:\.\d{1,3})?)*$/;
@@ -254,6 +254,8 @@ export function isSafeSVGAttribute(name, key, value) {
   if (key === 'id') return identifier.test(text);
   if (key === 'text-anchor') return ['start', 'middle', 'end'].includes(text);
   if (key === 'font-family') return /^[A-Za-z0-9 ,'-]{1,80}$/.test(text);
+  if (key === 'font-weight') return ['normal', 'bold'].includes(text);
+  if (key === 'paint-order') return ['normal', 'stroke'].includes(text);
   if (key === 'stroke-linejoin') return ['round', 'miter', 'bevel'].includes(text);
   if (key === 'orient') return text === 'auto';
   if (key === 'markerUnits') return text === 'strokeWidth';

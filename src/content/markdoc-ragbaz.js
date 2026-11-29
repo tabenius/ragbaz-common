@@ -17,7 +17,7 @@ export const BUILTIN_REGISTRY = Object.freeze({
   },
   themes: { paper: { version: '1', tokens: {} } },
 });
-const ELEMENTS = new Set(['article', 'section', 'aside', 'figure', 'figcaption', 'div', 'span', 'p', 'strong', 'em', 'blockquote', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'a', 'hr', 'br', 's', 'svg', 'g', 'title', 'desc', 'defs', 'marker', 'path', 'rect', 'line', 'circle', 'polyline', 'text', 'template']);
+const ELEMENTS = new Set(['article', 'section', 'aside', 'figure', 'figcaption', 'div', 'span', 'p', 'strong', 'em', 'blockquote', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'a', 'hr', 'br', 's', 'sub', 'sup', 'svg', 'g', 'title', 'desc', 'defs', 'marker', 'path', 'rect', 'line', 'circle', 'polyline', 'text', 'template']);
 const SVG_ELEMENTS = new Set(['svg', 'g', 'title', 'desc', 'defs', 'marker', 'path', 'rect', 'line', 'circle', 'polyline', 'text']);
 const CUSTOM_ELEMENTS = new Set(['aside', 'section', 'figure', 'div', 'span', 'blockquote']);
 const BAD_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
@@ -543,6 +543,26 @@ function visualizationOptions(options, manifest, diagnostics) {
   return { descriptions, interactive: new Set(interactive) };
 }
 
+/** Host-owned notation plugins: a registry from
+ * `@ragbaz/common/content/notation` createNotationRegistry(). This module does
+ * not import the notation layer, so builds that never pass a registry (the
+ * standalone reader) carry none of its plugins. Only used plugins load. */
+async function resolveNotations(registry, ast) {
+  if (!registry) return null;
+  if (typeof registry.resolve !== 'function' || typeof registry.scan !== 'function') throw new Error('options.notations must be a registry from createNotationRegistry()');
+  for (const format of registry.formats()) if (VISUALIZATION_FORMATS.includes(format)) throw new Error(`Notation format conflicts with visualization profile: ${format}`);
+  const { formats, inline } = registry.scan(ast);
+  const wanted = [...formats].filter(f => registry.pluginFor(f));
+  const resolved = await registry.resolve({ formats: wanted, inline });
+  const budget = registry.createBudget();
+  const used = [...new Set([...wanted.map(f => registry.pluginFor(f)), ...[...inline].filter(p => resolved.inline(p)).map(p => resolved.inline(p).id)])];
+  const interactive = new Set();
+  for (const format of wanted) for (const f of resolved.fence(format)?.interactive || []) interactive.add(f);
+  // Exact identities for build reports and provenance (which code rendered what).
+  const plugins = [...new Map([...wanted.map(f => resolved.fence(f)), ...[...inline].map(p => resolved.inline(p))].filter(Boolean).map(p => [p.id, { id: p.id, version: p.version, formats: [...p.formats] }])).values()];
+  return { registry, resolved, used, interactive, budget, plugins };
+}
+
 /** Lazy, host-owned declarative registry. Only used families are resolved. */
 export async function renderDocument(source, options = {}) {
   const parsed = parseDocument(source, options.defaults);
@@ -552,6 +572,7 @@ export async function renderDocument(source, options = {}) {
   const visualizations = [];
   const visualization = options.visualizations ? visualizationOptions(options, manifest, diagnostics) : null;
   let visualizationIndex = 0;
+  const notations = await resolveNotations(options.notations, parsed.ast);
   const resolvedRegistry = { dialects: {}, themes: {} };
   const registryOptions = { ...options, resolvedRegistry };
   const specs = Object.create(null);
@@ -618,17 +639,22 @@ export async function renderDocument(source, options = {}) {
   }
   // Escape/raw-HTML policy and tokenizer defaults are shared with markdoc.js.
   // Unlike legacy defineTags, attributes are never blindly forwarded.
+  const toTag = node => typeof node === 'string' ? node : new Markdoc.Tag(node.name, { ...node.attributes }, node.children.map(toTag));
+  const diagnose = message => diagnostics.push(String(message).slice(0, 300));
   const config = { tags, variables: {}, nodes: {
     fence: { ...Markdoc.nodes.fence, transform(node) {
       const source = node.attributes.content || '';
       const format = node.attributes.language;
+      const notation = notations?.resolved.fence(format);
+      if (notation) {
+        try { return toTag(notations.registry.renderFence(notation, format, source, { diagnose, budget: notations.budget })); } catch (error) { return refuse(node, error.message); }
+      }
       if (visualization && VISUALIZATION_FORMATS.includes(format)) {
         const index = ++visualizationIndex;
         try {
           const record = parseVisualization(format, source, { alt: visualization.descriptions[index] });
           visualizations.push(record);
           const tag = (name, children) => new Markdoc.Tag(name, {}, children);
-          const toTag = node => typeof node === 'string' ? node : new Markdoc.Tag(node.name, { ...node.attributes }, node.children.map(toTag));
           const graphic = visualizationGraphic(record, { id: `viz-${index}` });
           const table = record.data ? [tag('table', [tag('thead', [tag('tr', record.fallback.columns.map(c => tag('th', [c])))]), tag('tbody', record.fallback.rows.map(row => tag('tr', row.map(value => tag('td', [String(value)])))))])] : [];
           const interactive = record.data && visualization.interactive.has(format) ? [
@@ -643,6 +669,15 @@ export async function renderDocument(source, options = {}) {
       }
       return new Markdoc.Tag('pre', {}, [new Markdoc.Tag('code', {}, [source])]);
     } },
+    ...(notations ? { code: { ...Markdoc.nodes.code, transform(node) {
+      const content = node.attributes.content || '';
+      const inline = notations.registry.inlineNotation(content);
+      const plugin = inline && notations.resolved.inline(inline.prefix);
+      if (plugin) {
+        try { return toTag(notations.registry.renderInline(plugin, inline.prefix, inline.text, { diagnose, budget: notations.budget })); } catch (error) { diagnose(error.message); return new Markdoc.Tag('code', { class: 'refusal' }, [content]); }
+      }
+      return new Markdoc.Tag('code', {}, [content]);
+    } } } : {}),
     image: { transform(node) { diagnostics.push('Image inert: explicit asset loading required'); return new Markdoc.Tag('span', { class: 'unavailable' }, [`[Image unavailable: ${node.attributes.alt || 'image'}]`]); } },
   } };
   const validation = Markdoc.validate(ast, config);
@@ -676,12 +711,21 @@ export async function renderDocument(source, options = {}) {
     if (name === 'div' && /^viz-\d+$/.test(a['data-visualization'] || '')) {
       attrs += ` data-visualization="${a['data-visualization']}" role="img" aria-label="${escapeHTML(a['aria-label'])}"`;
     }
-    if (name === 'template' && a['data-visualization'] === 'spec') {
+    if (name === 'template' && a['data-visualization'] === 'spec' && a['data-notation-spec'] === undefined) {
       if (!/^viz-\d+$/.test(a['data-id'] || '') || !['chartjs', 'cytoscape', 'three-scene', 'cad-model'].includes(a['data-format'])) {
         diagnostics.push('Unsafe visualization adapter template refused');
         return '<span class="refusal">Unsupported visualization adapter template</span>';
       }
       attrs += ` data-visualization="spec" data-id="${a['data-id']}" data-format="${a['data-format']}"`;
+    }
+    // Markers are validated and escaped here, independently of the registry.
+    if (name === 'div' && a['data-notation'] !== undefined) {
+      if (typeof a['data-notation'] !== 'string' || !/^[a-z][a-z-]{0,30}$/.test(a['data-notation']) || !notations?.interactive.has(a['data-notation'])) { diagnostics.push('Unsafe notation adapter marker refused'); return '<span class="refusal">Unsupported notation adapter marker</span>'; }
+      attrs += ` data-notation="${escapeHTML(a['data-notation'])}"`;
+    }
+    if (name === 'template' && a['data-notation-spec'] !== undefined) {
+      if (typeof a['data-notation-spec'] !== 'string' || !/^[a-z][a-z-]{0,30}$/.test(a['data-notation-spec']) || !notations?.interactive.has(a['data-notation-spec'])) { diagnostics.push('Unsafe notation adapter template refused'); return '<span class="refusal">Unsupported notation adapter template</span>'; }
+      attrs += ` data-notation-spec="${escapeHTML(a['data-notation-spec'])}"`;
     }
     const childPlain = plain || name === 'a' || name === 'code' || name === 'pre' || name === 'template' || SVG_ELEMENTS.has(name) || (name === 'span' && typeof a['data-source'] === 'string');
     if (SVG_ELEMENTS.has(name)) {
@@ -704,5 +748,5 @@ export async function renderDocument(source, options = {}) {
     ? `<p class="asset-provenance">Repository: ${safeLink(a.url) ? `<a href="${escapeHTML(safeLink(a.url))}" rel="noreferrer noopener">${escapeHTML(a.title || a.id)}</a>` : escapeHTML(a.id) + ' (unavailable URL)'}</p>`
     : `<p class="unavailable">Logo asset unavailable without explicit embedding: ${escapeHTML(a.id)} · ${escapeHTML(a.alt)}</p>`).join('');
   const html = assetNotes + render(tree);
-  return { html, manifest, headings, diagnostics: [...new Set(diagnostics)], clean: diagnostics.length === 0, usedDialects: used, theme, tree, resolvedRegistry, ...(options.visualizations ? { visualizations } : {}) };
+  return { html, manifest, headings, diagnostics: [...new Set(diagnostics)], clean: diagnostics.length === 0, usedDialects: used, theme, tree, resolvedRegistry, ...(options.visualizations ? { visualizations } : {}), ...(notations ? { usedNotations: notations.used, notationPlugins: notations.plugins } : {}) };
 }

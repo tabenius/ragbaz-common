@@ -1,0 +1,99 @@
+/* Notation plugins. Uses reader theme tokens when present (--ink, --muted,
+   --rule, --paper, --accent, --warning) and falls back to fixed colours.
+   SVG presentation attributes give a correct reading without this file; the
+   rules below only adapt line art to the current text colour (dark mode). */
+.notation { margin: 1.4em 0; color: var(--ink, #1b1612); }
+.notation figcaption { font-size: .9em; color: var(--muted, #6b625a); font-style: italic; margin-top: .4em; }
+.notation svg { max-width: 100%; height: auto; display: block; }
+.notation-inline { white-space: nowrap; }
+
+/* Chess */
+.notation .chess-board { width: 100%; max-width: 360px; }
+.notation .chess-players { font-weight: 600; font-size: 1.1em; margin: 0; display: flex; flex-wrap: wrap; gap: .3em .7em; align-items: baseline; }
+.notation .player.white::before, .notation .player.black::before { content: ''; display: inline-block; width: .7em; height: .7em; border-radius: 50%; border: 1.5px solid currentColor; margin-right: .35em; vertical-align: -.05em; }
+.notation .player.black::before { background: currentColor; }
+.notation .chess-players .result { color: var(--muted, #6b625a); font-variant-numeric: tabular-nums; }
+.notation .chess-meta { margin: .1em 0 .6em; color: var(--muted, #6b625a); font-style: italic; font-size: .92em; }
+.notation .chess-moves { line-height: 1.95; max-width: 68ch; }
+.notation .move-number { font-weight: 600; margin-right: .12em; }
+.notation .move, .notation-inline .move { white-space: nowrap; }
+.notation .figurine, .notation-inline .figurine { font-family: "Noto Sans Symbols 2", "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", sans-serif; }
+.notation .move-clock { font-size: .68em; color: var(--muted, #6b625a); margin-left: .25em; vertical-align: .1em; font-family: system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.notation .annotation { font-weight: 600; }
+.notation .move-comment { color: var(--muted, #5b4a3a); }
+.notation .move-variation { color: var(--muted, #6b625a); font-size: .94em; }
+.notation .inline-diagram { display: block; margin: .8em 0; }
+.notation .illegal { color: var(--warning, #b3261e); text-decoration: wavy underline; }
+.notation .refusal-note { color: var(--warning, #b3261e); font-weight: 600; }
+.notation .chess-seal { font: .78em ui-monospace, monospace; color: var(--muted, #6b625a); overflow-wrap: anywhere; }
+.notation .piece.white { paint-order: stroke fill; }
+
+/* Chemistry */
+.chem { white-space: nowrap; }
+.chem sub, .chem sup { font-size: .7em; line-height: 0; }
+.chem .chem-operator { margin: 0 .2em; }
+.chem .chem-arrow { position: relative; display: inline-block; padding-top: .3em; margin: 0 .2em; }
+.chem .chem-condition { position: absolute; left: 50%; top: -.55em; transform: translateX(-50%); font-size: .62em; white-space: nowrap; }
+.notation .chem-lines { font-size: 1.15em; }
+.notation .chem-line { margin: .35em 0; }
+
+/* Line art follows the text colour */
+.notation .chord-box line, .notation .staff line, .notation .notation-graph line { stroke: currentColor; }
+.notation .chord-box circle, .notation .staff path, .notation .staff circle { stroke: currentColor; }
+.notation .chord-box text, .notation .staff text { fill: currentColor; }
+.notation .chord-box text.finger { fill: var(--paper, #fff); }
+.notation .chord-box circle[fill="#1b1612"], .notation .staff path[fill="#1b1612"], .notation .staff circle[fill="#1b1612"] { fill: currentColor; }
+.notation .chord-row { display: flex; flex-wrap: wrap; gap: .5em; }
+.notation .chord-box { width: 128px; }
+.notation .staff-scroll { overflow-x: auto; }
+.notation .staff { max-width: none; }
+.notation .notation-graph { width: 100%; }
+
+/* Drums */
+.notation .drum-meta, .notation .subtitle-meta { color: var(--muted, #6b625a); font-size: .9em; margin: 0 0 .5em; font-family: system-ui, sans-serif; }
+.notation .drum-grid { display: grid; gap: 3px; font-family: system-ui, sans-serif; }
+.notation .drum-row { display: grid; grid-template-columns: 2.6em minmax(0, 1fr) 6.5em; gap: .5em; align-items: center; }
+.notation .drum-key { font-weight: 600; font-size: .85em; }
+.notation .drum-name { font-size: .78em; color: var(--muted, #6b625a); }
+.notation .drum-steps { display: flex; gap: 2px; min-width: 0; }
+.notation .step { flex: 1 1 0; min-width: 0; aspect-ratio: 1; max-height: 26px; border-radius: 3px; background: var(--rule, #e6dfd6); display: grid; place-items: center; font-size: .7em; line-height: 1; color: var(--paper, #fff); }
+.notation .step.beat.rest { background: color-mix(in srgb, var(--rule, #e6dfd6), var(--ink, #1b1612) 14%); }
+.notation .step.hit { background: var(--ink, #1b1612); }
+.notation .step.accent { background: var(--accent, #c0392b); }
+.notation .step.ghost { background: var(--muted, #8a8077); transform: scale(.62); }
+.notation .step.open { background: transparent; border: 2px solid var(--ink, #1b1612); color: var(--ink, #1b1612); }
+.notation .step.flam { background: var(--ink, #1b1612); opacity: .7; }
+.notation .step.now { outline: 2px solid var(--accent, #2f6f8f); outline-offset: 1px; }
+@media (max-width: 520px) { .notation .drum-row { grid-template-columns: 2.4em minmax(0, 1fr); } .notation .drum-name { display: none; } }
+
+/* Subtitles */
+.notation .subtitle-table { overflow-x: auto; }
+.notation .subtitle-table table { width: 100%; border-collapse: collapse; font-size: .92em; }
+.notation .subtitle-table th, .notation .subtitle-table td { text-align: left; vertical-align: top; padding: .3em .5em; border-bottom: 1px solid var(--rule, #e6dfd6); }
+.notation .subtitle-table .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.notation .warning { color: var(--warning, #b3261e); font-size: .8em; }
+.notation .subtitle-screen { background: #0e0c0b; border-radius: 8px; aspect-ratio: 16 / 6; display: flex; align-items: flex-end; justify-content: center; padding: 14px; margin-bottom: .5em; }
+.notation .subtitle-line { color: #fff; font: 600 clamp(15px, 2.4vw, 21px)/1.35 system-ui, sans-serif; text-align: center; text-shadow: 0 2px 3px #000; }
+
+/* Comic */
+.notation .comic-strip { display: grid; gap: 8px; font-family: system-ui, sans-serif; }
+.notation .comic-strip.one { grid-template-columns: minmax(0, 1fr); }
+.notation .comic-strip.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.notation .comic-strip.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.notation .comic-strip.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.notation .panel { position: relative; border: 2.5px solid currentColor; border-radius: 4px; padding: 26px 10px 10px; min-height: 180px; display: flex; flex-direction: column; gap: 8px; }
+.notation .panel p { margin: 0; }
+.notation .panel-number { position: absolute; top: 4px; left: 8px; font-size: 11px; color: var(--muted, #6b625a); }
+.notation .caption-box { background: #fbe7a8; color: #1b1612; border-bottom: 1.5px solid currentColor; padding: 4px 8px; font-size: .85em; margin: -26px -10px 0 !important; }
+.notation .scene { font-style: italic; font-size: .85em; color: var(--muted, #6b625a); text-align: center; }
+.notation .balloon { position: relative; background: var(--paper, #fff); border: 1.5px solid currentColor; border-radius: 16px; padding: 6px 10px; font-size: .9em; max-width: 88%; align-self: flex-start; }
+.notation .balloon .speaker { display: block; font-size: .72em; color: var(--muted, #6b625a); }
+.notation .balloon.right { align-self: flex-end; }
+.notation .balloon.thought { border-style: dashed; border-radius: 22px; }
+@media (max-width: 600px) { .notation .comic-strip.two, .notation .comic-strip.three, .notation .comic-strip.four { grid-template-columns: minmax(0, 1fr); } }
+
+/* Host-added controls (adapters) */
+.notation .notation-controls { display: flex; gap: .6em; align-items: center; margin: .5em 0; flex-wrap: wrap; font-family: system-ui, sans-serif; }
+.notation .notation-controls button { min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--rule, #d6cec4); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.notation .notation-controls input[type=range] { flex: 1; min-width: 120px; }
+@media print { .notation .notation-controls, .notation .subtitle-screen { display: none; } }

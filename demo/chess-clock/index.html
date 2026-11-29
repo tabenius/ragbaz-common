@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent chess clock</title>
+<link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="../../src/content/notation/notation.css">
+</head>
+<body>
+<header class="band housing"><div class="wrap">
+  <h1>Agent chess clock</h1>
+  <p class="lede">Two agents, two faces, one flag. With the move log on, every move is checked against the rules and the scoresheet becomes a <code>pgn</code> fence for markdoc-ragbaz.</p>
+  <div class="faces">
+    <div class="face" id="face-w" role="button" tabindex="0" aria-label="White clock">
+      <div class="who"><i></i><input class="name" id="name-w" value="Agent A" aria-label="White player name"></div>
+      <div class="time" id="time-w">5:00</div>
+      <div class="meta" id="meta-w">White</div><span class="flag"></span>
+    </div>
+    <div class="face" id="face-b" role="button" tabindex="0" aria-label="Black clock">
+      <div class="who"><i class="black"></i><input class="name" id="name-b" value="Agent B" aria-label="Black player name"></div>
+      <div class="time" id="time-b">5:00</div>
+      <div class="meta" id="meta-b">Black</div><span class="flag"></span>
+    </div>
+  </div>
+  <div class="controls">
+    <div><label for="tc">Time control</label><select id="tc"></select></div>
+    <div id="custom" hidden><label for="custom-min">Minutes · increment s</label><span class="row"><input id="custom-min" type="number" min="0.25" step="0.25" value="5"><input id="custom-inc" type="number" min="0" value="3"></span></div>
+    <div><label for="mode">Increment</label><select id="mode"><option value="fischer">Fischer (add)</option><option value="bronstein">Bronstein (refund used)</option><option value="none">None</option></select></div>
+    <div><label for="ctrl-w">White is</label><select id="ctrl-w" class="controller"></select></div>
+    <div><label for="ctrl-b">Black is</label><select id="ctrl-b" class="controller"></select></div>
+    <label class="switch"><input type="checkbox" id="record" checked> Record moves</label>
+    <div class="row buttons"><button id="start">Start</button><button id="pause" disabled>Pause</button><button id="reset">Reset</button></div>
+  </div>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+</div></header>
+
+<main>
+<section class="band"><div class="wrap duo">
+  <div>
+    <div class="board" id="board" role="grid" aria-label="Chess board. Arrow keys or h j k l move, Enter selects, Escape cancels." tabindex="0"></div>
+    <form class="move-form" id="move-form"><input type="text" id="move-input" placeholder="Move: Nf3, e2e4, O-O, ♘f3" autocomplete="off" aria-label="Type a move"><select id="promotion" aria-label="Promote to"><option value="Q">=Q</option><option value="R">=R</option><option value="B">=B</option><option value="N">=N</option></select><button>Play move</button></form>
+    <div class="row"><button id="flip" type="button">Flip board</button><button id="undo" type="button">Take back</button><button id="resign" type="button">Resign</button><button id="draw" type="button">Agree draw</button></div>
+  </div>
+  <div>
+    <h2>Scoresheet</h2>
+    <p class="lede" id="sheet-note"></p>
+    <div class="sheet" id="sheet"></div>
+    <div class="row export"><button id="copy" type="button">Copy as markdoc</button><button id="send" type="button">Send to typesetter</button><span id="seal" class="seal"></span></div>
+    <pre id="export"></pre>
+  </div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+  <h2>Input machinery and rituals</h2>
+  <div class="three">
+    <div><h3>Sources</h3>
+      <p><b>Human</b>: board or typed move. <b>Random</b>, <b>Greedy</b>: reference agents. <b>Feed</b>: replays a move list. <b>Bridge</b>: an external agent over <code>BroadcastChannel('ragbaz-chess')</code> or the embedding page.</p>
+      <label for="feed">Feed (both sides)</label><textarea id="feed">1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5 Be7 5. e3 O-O 6. Nf3 h6 7. Bh4 b6</textarea>
+      <label for="pace">Agent pace, ms</label><input id="pace" type="number" min="0" value="700">
+    </div>
+    <div><h3>Rituals</h3>
+      <label class="check"><input type="checkbox" id="r-handshake"> <span><b>Handshake</b>: start needs both sides Ready.</span></label>
+      <label class="check"><input type="checkbox" id="r-touchMove"> <span><b>Touch-move</b>: a selected piece that can move must move.</span></label>
+      <label class="check"><input type="checkbox" id="r-seal" checked> <span><b>Arbiter seal</b>: SHA-256 of the finished PGN.</span></label>
+      <label class="check"><input type="checkbox" id="r-claims" checked> <span><b>Arbiter claims</b>: threefold repetition and 50-move draws.</span></label>
+    </div>
+    <div><h3>Bridge (demo, opt-in)</h3>
+      <label class="check"><input type="checkbox" id="bridge"> <span><b>Enable bridge</b>: accept moves for sides set to Bridge on a per-match channel. Unauthenticated: anyone on this origin with the match id can send moves.</span></label>
+      <p id="bridge-info" class="seal"></p>
+<pre class="code">// every message carries
+{ragbaz:'chess', protocol:'ragbaz-chess/1', match}
+// plus one of
+{type:'hello'}
+{type:'move', side:'b', move:'Nf6'}
+{type:'press', side:'w'}
+{type:'resign', side:'w'}
+// replies and broadcasts
+{type:'snapshot', fen, turn, clock:{w,b}, legal, last, over}
+{type:'error', error}</pre>
+    </div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Typesetter</h2>
+  <p class="lede">markdoc-ragbaz with notation plugins. The Markdoc runtime and each plugin load only when the document needs them: <span id="loaded">nothing loaded yet</span>.</p>
+  <div class="typeset">
+    <div><div class="row"><button id="copy-source" type="button">Copy source</button><button id="restore" type="button">Restore sample</button></div><textarea id="source" spellcheck="false" aria-label="Markdoc source"></textarea></div>
+    <article class="paper" id="paper" aria-live="off"></article>
+  </div>
+</div></section>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
