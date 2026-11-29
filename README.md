@@ -41,6 +41,14 @@ public keys and text or artifact references, including HITL invitations. Email,
 Telegram and Discord are planned stream-delivery adapters, not implemented
 transports or additional approval authority.
 
+### Conceptual CAD interoperability
+
+`src/cad-study/scad.js` provides `exportOpenScad(scene, {units: 'mm'})` for
+validated, bounded rest-pose geometry. It preserves viewer coordinates and
+generates data-only OpenSCAD source without executing authored code. This is
+not a manufacturing export or physics simulation; see
+[`docs/CAD-SIMULATION.md`](docs/CAD-SIMULATION.md) for limits and the staged
+mechatronics-first simulation direction.
 
 | Module | Purpose |
 |---|---|

@@ -338,6 +338,17 @@ the current model when local imports contain invalid UTF-8. Upgrade Playwright
 and the locked fast-uri dependency after npm audit findings. Fragment remains an
 isolated draft package, not a publication service or an authorization system.
 
+### 2026-10-24 — conceptual OpenSCAD interoperability
+
+At Tobias Abenius's request, OpenAI GPT-6.1 Sol added an original dependency-free
+rest-pose OpenSCAD generator over the existing bounded CAD contract, transform
+and refusal tests, and a provisional mechatronics-first simulation roadmap.
+No authored SCAD execution, physics dependency, host-policy change, deployment
+or engineering-validation claim. Engine recommendations are provisional:
+external documentation lookup was blocked by authentication. Frog's model task
+creation refused metadata and then reported no state change; explicit legacy
+coordination was used for `rc-cad-scad-foundation` instead.
+
 ### 2026-10-22 — opt-in data-only CAD study renderer
 
 Original generic primitive validator, Three.js communication viewer and bounded
