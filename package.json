@@ -4,7 +4,13 @@
   "private": true,
   "license": "GPL-3.0-or-later",
   "type": "module",
-  "files": ["src", "scripts", "schema.sql", "README.md", "PROVENANCE.md"],
+  "files": [
+    "src",
+    "scripts",
+    "schema.sql",
+    "README.md",
+    "PROVENANCE.md"
+  ],
   "description": "Shared, dependency-light identity and request primitives for RAGBAZ Cloudflare Workers",
   "engines": {
     "node": ">=22"
@@ -52,7 +58,9 @@
     "./content/evidence-inspector": "./src/content/evidence-inspector.js",
     "./content/replicad-artifact": "./src/content/replicad-artifact.js",
     "./content/replicad-capture": "./src/content/replicad-capture.js",
-    "./content/replicad-locales": "./src/content/replicad-locales.js"
+    "./content/replicad-locales": "./src/content/replicad-locales.js",
+    "./content/source-exchange": "./src/content/source-exchange.js",
+    "./content/publication-review": "./src/content/publication-review.js"
   },
   "scripts": {
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
@@ -78,7 +86,9 @@
     "reactflow": ">=11"
   },
   "peerDependenciesMeta": {
-    "reactflow": { "optional": true }
+    "reactflow": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "chart.js": "4.6.1",
