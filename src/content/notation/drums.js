@@ -39,7 +39,7 @@ export const plugin = Object.freeze({
   version: '1',
   formats: ['drums'],
   attributes: { drums: ['bpm', 'resolution', 'signature', 'caption'] },
-  parse: parseDrums,
+  capabilities: [{ capability: 'interaction', level: 'degrade', scope: 'screen', reason: 'Playback needs a click and Web Audio.', fallback: 'The step grid is the complete reading.' }],
   render(format, body, attrs) {
     const d = parseDrums(body, attrs);
     const head = el('p', { class: 'drum-meta' }, [`${d.signature} · ${d.bpm} bpm · ${d.resolution} steps per beat · ${d.steps} steps`]);

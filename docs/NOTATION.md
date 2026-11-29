@@ -75,12 +75,46 @@ document. Chess also caps a block at 600 half-moves and 16 placed diagrams.
 Exceeding a budget refuses that block visibly with a diagnostic; earlier blocks
 still render. Plugins stay off unless a host passes a registry.
 
+### Semantic contract (optional, implemented for chess)
+
+A plugin may add a semantic model beside `render`. The members come as a set,
+checked when the module loads:
+
+```js
+model: { schema: 'ragbaz.notation.chess/1', scope: { [format]: 'what validation checks and does not' } },
+parse(format, body, attributes) → model,   // bounded plain JSON carrying `schema`
+validate?(model) → [{ code, severity: 'error'|'warning'|'info', message, location? }],
+describe?(model) → { title?, summary, counts },
+renderStatic(model, { format }) → tree,     // output identical to `render`
+exportData?(model) → { schema, … },
+capabilities?: [{ capability, level: 'require'|'degrade', scope: 'screen'|'print'|'all', reason, fallback? }],
+```
+
+For a plugin with a model, rendering is parse → validate → renderStatic: an
+`error` diagnostic refuses the block, a `warning` renders it with a diagnostic.
+`registry.analyze(format, source)` runs parse, validate and describe without
+producing markup, for hosts that need what a block asserts. Capabilities use
+Fragment's vocabulary (`CAPABILITIES`); drums and subtitles declare
+`interaction: degrade`, because their static output is complete.
+
+The chess model (`ragbaz.notation.chess/1`) holds positions as FEN and squares
+as names: the start position, every ply (SAN, from/to, resulting FEN, clock,
+elapsed time and source when the PGN records them), comments, variations,
+diagram markers, tags, result, final position and the first illegal move, if
+any. `exportData` returns the moves, positions and a PGN that replays to the
+same final position; `complete: false` marks a game cut short by an illegal
+move. Validation scope is stated per format: legality of moves from the stated
+start, not who played, when, or whether the result is true.
+
 ### Identities for build reports
 
-`renderDocument` returns `notationPlugins: [{ id, version, formats }]` for the
-plugins that actually rendered, so a build report or publication manifest can
-record exactly which code typeset a document (see PR #31's release model).
-Record these before adopting notations in a published artifact.
+`renderDocument` returns `notationPlugins: [{ id, version, formats, model?,
+capabilities? }]` for the plugins that actually rendered, and `notationBlocks`
+with one record per fence: `{ index, format, plugin, version, model, scope,
+outcome: 'rendered'|'partial'|'refused', sourceSHA256 }`. Records carry
+identities and digests, never source text. Build reports include both when a
+host enabled notations, so a publication manifest can record exactly which
+code typeset which bytes (see PR #31's release model).
 
 ## Interactive adapters (host side)
 

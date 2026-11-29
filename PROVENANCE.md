@@ -182,6 +182,20 @@ rule, decide deliberately whether this package follows.
 
 ## Changelog
 
+### 2026-11-29 — notation semantic contract: chess model, capabilities, block provenance
+
+Additive. Plugins may declare a semantic model (`parse`, `validate`,
+`describe`, `renderStatic`, `exportData`) with a named schema and per-format
+validation scope, and capabilities in Fragment's vocabulary; both are checked
+when a module loads. Chess implements `ragbaz.notation.chess/1`; its rendered
+HTML and diagnostics are byte-identical to 1762f2f for the sample corpus.
+`registry.analyze()` returns model, structured diagnostics and description
+without markup. `renderDocument` adds `notationBlocks` (identity, model schema,
+scope, outcome and source SHA-256 per block, no source text), carried into
+build reports. Drums and subtitles drop an unused `parse` member. Standalone
+hashes re-frozen: non-script bytes identical to 1762f2f; the runtime grew by
+the hook only and carries no plugin code.
+
 ### 2026-11-29 — PR #30 review fixes (notation plugins, chess)
 
 Addresses the independent review on PR #30: clock snapshots are frozen

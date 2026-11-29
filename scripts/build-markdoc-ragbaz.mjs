@@ -233,7 +233,7 @@ export async function buildStandalone({ input, output, config: configPath, snaps
     headings: built.result.headings,
     usedDialects: built.result.usedDialects,
     // Present only when a host enabled notation plugins: exact plugin identities.
-    ...(built.result.notationPlugins?.length ? { notationPlugins: built.result.notationPlugins } : {}),
+    ...(built.result.notationPlugins?.length ? { notationPlugins: built.result.notationPlugins, notationBlocks: built.result.notationBlocks } : {}),
   };
   if (reportPath) { await mkdir(dirname(resolve(reportPath)), { recursive: true }); await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n'); }
   if (strict && !report.clean) {

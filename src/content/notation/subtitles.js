@@ -53,7 +53,7 @@ export const plugin = Object.freeze({
   version: '1',
   formats: ['srt', 'vtt', 'subtitles'],
   attributes: { srt: ['caption', 'max-cps'], vtt: ['caption', 'max-cps'], subtitles: ['caption', 'max-cps'] },
-  parse: parseCues,
+  capabilities: [{ capability: 'interaction', level: 'degrade', scope: 'screen', reason: 'Timed playback and scrubbing need a host player.', fallback: 'The cue table is the complete reading.' }],
   render(format, body, attrs, { diagnose = () => {} } = {}) {
     const limit = boundedNumber(attrs['max-cps'], 21, 5, 60, 'max-cps');
     const cues = parseCues(body);

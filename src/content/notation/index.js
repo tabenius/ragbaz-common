@@ -51,6 +51,61 @@ export function createNotationBudget(limits = NOTATION_LIMITS) {
 
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
+/** Fragment protocol 0.1 capability vocabulary (packages/fragment/docs/PROTOCOL.md). */
+export const CAPABILITIES = Object.freeze(['color', 'monochrome', 'portrait', 'landscape', 'mouse', 'touch', 'keyboard', 'animation', 'interaction', 'internet', 'storage']);
+const MODEL = /^ragbaz\.notation\.[a-z][a-z-]{0,30}\/[1-9]\d{0,3}$/;
+const MODEL_BYTES = 1_000_000;
+export const SEVERITIES = Object.freeze(['error', 'warning', 'info']);
+
+function checkCapabilities(list, id) {
+  if (list === undefined) return Object.freeze([]);
+  if (!Array.isArray(list) || list.length > 16) throw new Error(`Notation plugin ${id} does not match its descriptor: capabilities`);
+  return Object.freeze(list.map((c) => {
+    if (!c || !CAPABILITIES.includes(c.capability) || !['require', 'degrade'].includes(c.level) || !['screen', 'print', 'all'].includes(c.scope) || typeof c.reason !== 'string' || !c.reason.trim() || c.reason.length > 200 || (c.fallback !== undefined && (typeof c.fallback !== 'string' || c.fallback.length > 200))) throw new Error(`Notation plugin ${id} does not match its descriptor: capabilities`);
+    return Object.freeze({ capability: c.capability, level: c.level, scope: c.scope, reason: c.reason, ...(c.fallback ? { fallback: c.fallback } : {}) });
+  }));
+}
+
+/** Semantic members are optional, but come as a set: a plugin that parses
+ * must also render from its model and name the model schema and, per format,
+ * what its validation does and does not check. */
+function checkSemantics(plugin, d, id) {
+  const has = ['parse', 'renderStatic'].filter((k) => plugin[k] !== undefined);
+  if (!has.length) return null;
+  const scope = plugin.model?.scope;
+  const ok = has.length === 2 && typeof plugin.parse === 'function' && typeof plugin.renderStatic === 'function'
+    && ['validate', 'describe', 'exportData'].every((k) => plugin[k] === undefined || typeof plugin[k] === 'function')
+    && typeof plugin.model?.schema === 'string' && MODEL.test(plugin.model.schema)
+    && scope && sameSet(Object.keys(scope), d.formats) && Object.values(scope).every((t) => typeof t === 'string' && t.trim() && t.length <= 500);
+  if (!ok) throw new Error(`Notation plugin ${id} does not match its descriptor: semantic contract`);
+  return Object.freeze({ schema: plugin.model.schema, scope: Object.freeze({ ...scope }) });
+}
+
+/** Models are bounded, JSON-compatible data carrying their schema. */
+export function checkModel(model, schema) {
+  if (!model || typeof model !== 'object' || Array.isArray(model) || model.schema !== schema) throw new Error(`Notation refused: model must carry schema ${schema}`);
+  let text;
+  try { text = JSON.stringify(model); } catch { throw new Error('Notation refused: model is not JSON data'); }
+  if (new TextEncoder().encode(text).length > MODEL_BYTES) throw new Error('Notation refused: model exceeds 1 MB');
+  const walk = (v, depth) => {
+    if (depth > 64) throw new Error('Notation refused: model nesting exceeds 64');
+    if (typeof v === 'number' && !Number.isFinite(v)) throw new Error('Notation refused: model numbers must be finite');
+    if (v && typeof v === 'object') { if (!Array.isArray(v) && Object.getPrototypeOf(v) !== Object.prototype) throw new Error('Notation refused: model must be plain data'); for (const x of Object.values(v)) walk(x, depth + 1); }
+    else if (!['string', 'number', 'boolean'].includes(typeof v) && v !== null) throw new Error('Notation refused: model must be plain data');
+  };
+  walk(model, 0);
+  return model;
+}
+
+/** Diagnostics are data: {code, severity, message, location?}. */
+export function checkDiagnostics(list) {
+  if (!Array.isArray(list) || list.length > 200) throw new Error('Notation refused: diagnostics must be a bounded list');
+  return list.map((d) => {
+    if (!d || typeof d.code !== 'string' || !/^[a-z][\w.-]{0,60}$/.test(d.code) || !SEVERITIES.includes(d.severity) || typeof d.message !== 'string' || d.message.length > 300) throw new Error('Notation refused: malformed diagnostic');
+    return { code: d.code, severity: d.severity, message: d.message, ...(d.location && typeof d.location === 'object' ? { location: JSON.parse(JSON.stringify(d.location)) } : {}) };
+  });
+}
+
 /** Copy and validate a descriptor so later mutation of the caller's object
  * cannot change what the registry trusts. */
 function descriptor(id, d) {
@@ -92,7 +147,9 @@ export function createNotationRegistry({ enabled = true, plugins = NOTATION_PLUG
           && Object.entries(plugin.attributes || {}).every(([f, names]) => d.formats.includes(f) && Array.isArray(names) && names.every((x) => NAME.test(x)));
         if (!ok) throw new Error(`Notation plugin ${id} does not match its descriptor`);
         const attributes = Object.freeze(Object.fromEntries(Object.entries(plugin.attributes || {}).map(([f, names]) => [f, Object.freeze([...names])])));
-        return Object.freeze({ id, version: plugin.version, formats: d.formats, attributes, interactive: d.interactive, render: plugin.render, ...(plugin.renderInline ? { renderInline: plugin.renderInline } : {}) });
+        const model = checkSemantics(plugin, d, id);
+        const semantics = model ? Object.fromEntries(['parse', 'validate', 'describe', 'renderStatic', 'exportData'].filter((k) => plugin[k]).map((k) => [k, plugin[k]])) : {};
+        return Object.freeze({ id, version: plugin.version, formats: d.formats, attributes, interactive: d.interactive, capabilities: checkCapabilities(plugin.capabilities, id), model, ...semantics, render: plugin.render, ...(plugin.renderInline ? { renderInline: plugin.renderInline } : {}) });
       }).catch((error) => { cache.delete(id); throw error; }));
     }
     return cache.get(id);
@@ -104,6 +161,13 @@ export function createNotationRegistry({ enabled = true, plugins = NOTATION_PLUG
     inlineNotation: (content) => inlineNotation(content),
     renderFence: (plugin, format, source, options) => renderNotationFence(plugin, format, source, options),
     renderInline: (plugin, prefix, text, options) => renderNotationInline(plugin, prefix, text, options),
+    /** Parse, validate and describe a fence without rendering it. Only for
+     * plugins with a semantic model; returns null for other formats. */
+    async analyze(format, source) {
+      if (!byFormat.has(format)) return null;
+      const plugin = await load(byFormat.get(format));
+      return plugin.parse ? analyzeNotation(plugin, format, source) : null;
+    },
     formats: () => [...byFormat.keys()],
     inlinePrefixes: () => [...byInline.keys()],
     pluginFor: (format) => byFormat.get(format) || null,
@@ -140,9 +204,33 @@ export function scanNotations(ast) {
 /** Render a fence through its plugin and wrap it in a consistent figure.
  * Interactive formats additionally carry an inert marker and their source in a
  * template, for a host adapter; the static tree stays the complete reading. */
-export function renderNotationFence(plugin, format, source, { diagnose = () => {}, budget = createNotationBudget() } = {}) {
+/** Semantic analysis of one fence: {plugin, version, schema, scope, model,
+ * diagnostics, description}. Pure; produces no output markup. */
+export function analyzeNotation(plugin, format, source) {
+  if (!plugin.model) throw new Error(`Notation plugin ${plugin.id} has no semantic model`);
   const { attributes, body } = splitHeader(source, plugin.attributes?.[format] || []);
-  const tree = plugin.render(format, body, attributes, { diagnose });
+  const model = checkModel(plugin.parse(format, body, attributes), plugin.model.schema);
+  const diagnostics = checkDiagnostics(plugin.validate ? plugin.validate(model) : []);
+  const description = plugin.describe ? JSON.parse(JSON.stringify(plugin.describe(model))) : null;
+  return { plugin: plugin.id, version: plugin.version, schema: plugin.model.schema, scope: plugin.model.scope[format], model, diagnostics, description };
+}
+
+export function renderNotationFence(plugin, format, source, { diagnose = () => {}, budget = createNotationBudget(), record = () => {} } = {}) {
+  let tree;
+  if (plugin.model) {
+    // Semantic path: errors refuse the block, warnings render with a diagnostic.
+    const analysis = analyzeNotation(plugin, format, source);
+    const error = analysis.diagnostics.find((d) => d.severity === 'error');
+    if (error) throw new Error(`Notation refused: ${error.message}`);
+    for (const d of analysis.diagnostics) if (d.severity === 'warning') diagnose(d.message);
+    tree = plugin.renderStatic(analysis.model, { format });
+    record({ schema: analysis.schema, scope: analysis.scope, partial: analysis.diagnostics.some((d) => d.severity === 'warning') });
+  } else {
+    const { attributes, body } = splitHeader(source, plugin.attributes?.[format] || []);
+    let warned = false;
+    tree = plugin.render(format, body, attributes, { diagnose: (m) => { warned = true; diagnose(m); } });
+    record({ schema: null, scope: null, partial: warned });
+  }
   budget.charge(tree, format);
   const interactive = plugin.interactive.includes(format)
     ? [el('div', { 'data-notation': format }, []), el('template', { 'data-notation-spec': format }, [source])]
