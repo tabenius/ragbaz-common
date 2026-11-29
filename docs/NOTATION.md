@@ -59,9 +59,28 @@ scripts, styles, event handlers, links or unknown elements. Throwing
 `diagnose(message)` reports a problem while keeping a partial rendering
 (used for a game score that stops at an illegal move).
 
-The registry refuses unknown plugin ids, conflicting formats, formats that
-collide with visualization profiles, and loaded modules whose `id`/`formats`
-do not match their descriptor. Documents can never name a module or URL.
+The registry copies and freezes descriptors, and refuses unknown plugin ids,
+conflicting formats, interactive formats outside a plugin's formats, formats
+that collide with visualization profiles, and loaded modules whose `id`,
+`version`, exact `formats`, attribute map or inline handler do not match their
+descriptor. Documents can never name a module or URL. Plugin modules are
+trusted host code: the allowlists limit what they emit, not what they execute.
+
+### Budgets
+
+Source size is bounded by the document limit, but one line can expand into a
+lot of output, so rendering is budgeted (`NOTATION_LIMITS`): 20,000 elements
+and 200,000 characters per block, 80,000 elements and 800,000 characters per
+document. Chess also caps a block at 600 half-moves and 16 placed diagrams.
+Exceeding a budget refuses that block visibly with a diagnostic; earlier blocks
+still render. Plugins stay off unless a host passes a registry.
+
+### Identities for build reports
+
+`renderDocument` returns `notationPlugins: [{ id, version, formats }]` for the
+plugins that actually rendered, so a build report or publication manifest can
+record exactly which code typeset a document (see PR #31's release model).
+Record these before adopting notations in a published artifact.
 
 ## Interactive adapters (host side)
 
@@ -95,14 +114,25 @@ and by the demo clock:
 - `clock.js` — `createChessClock({ now })`, a pure state machine: Fischer,
   Bronstein or no increment; plain clock or rule-checked move log; rituals
   (handshake, touch-move, SHA-256 seal, arbiter claims) recorded in the PGN.
-  The host calls `tick()` from its own frame loop.
+  The host calls `tick()` from its own frame loop. Snapshots are frozen
+  copies. The seal is a digest of the finished scoresheet, not an arbiter
+  signature or verified provenance; a digest computed for a game that was
+  reset, taken back or reconfigured meanwhile is discarded.
+- Rule scope: checkmate, stalemate, threefold repetition (en passant counted
+  only when a legal capture exists) and the 50-move rule as automatic claims,
+  flag fall, resignation and agreed draws. A flag against a bare king draws;
+  other insufficient-material cases, dead positions and the automatic
+  fivefold/75-move rules are not implemented.
 - `agents.js` — weak reference agents (random, greedy, feed) for exercising
   the clock; not chess engines.
 
 `demo/chess-clock/` is a host page: board with arrow-key and hjkl
-navigation, scoresheet export as a `pgn` fence, and a transport-neutral bridge
-(`BroadcastChannel('ragbaz-chess')` or the embedding page) where external
-agents send `{ragbaz:'chess', type:'move', side, move}` and receive snapshots.
-The bridge has no authority of its own: every message goes through the clock's
-checks, and only sides set to "Bridge" accept remote moves. It is a demo
-transport, not an authenticated agent protocol.
+navigation, scoresheet export as a `pgn` fence, and an opt-in demo bridge. When
+enabled it opens `BroadcastChannel('ragbaz-chess:<match>')` with a random
+128-bit match id; every message must carry `protocol: 'ragbaz-chess/1'` and
+that `match`, and malformed or foreign envelopes are ignored without a reply.
+An embedding parent is used only if the host sets `EMBED_ORIGIN`, and then only
+that origin is posted to or heard. The bridge has no authority of its own:
+every message goes through the clock's checks and only sides set to "Bridge"
+accept remote moves. It is unauthenticated (anyone on the origin with the match
+id can send moves) and must not be reused as an agent protocol.

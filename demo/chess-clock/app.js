@@ -7,7 +7,7 @@ import { legalMoves, toSAN, squareName, isWhite, colorOf, FILES } from '../../sr
 import { createNotationRegistry } from '../../src/content/notation/index.js';
 import { figurineTree } from '../../src/content/notation/chess.js';
 import { createLazyNotationHost } from '../markdoc-ragbaz/lazy-notations.js';
-import { connectBridge } from './bridge.js';
+import { connectBridge, newMatchId, PROTOCOL } from './bridge.js';
 import { SAMPLE } from './sample.js';
 
 const $ = (id) => document.getElementById(id);
@@ -250,17 +250,29 @@ $('send').addEventListener('click', () => {
   typeset(); $('source').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
-// ---- bridge --------------------------------------------------------------
-const channels = [];
-try { channels.push(new BroadcastChannel('ragbaz-chess')); } catch { /* unavailable */ }
-if (window.parent !== window) {
-  channels.push({
-    postMessage: (m) => window.parent.postMessage(m, '*'),
-    addEventListener: (type, fn) => window.addEventListener(type, (channels.parentListener = (e) => { if (e.source === window.parent) fn(e); })),
-    removeEventListener: (type) => window.removeEventListener(type, channels.parentListener),
-  });
+// ---- bridge (opt-in demo transport; see bridge.js) -------------------------
+// An embedding page is trusted only at this host-configured origin; null means
+// snapshots are never posted to a parent window.
+const EMBED_ORIGIN = null;
+let disconnect = null;
+function setBridge(on) {
+  disconnect?.(); disconnect = null;
+  if (!on) { $('bridge-info').textContent = 'Bridge off. No messages are sent or accepted.'; return; }
+  const match = newMatchId(), channels = [];
+  try { channels.push(new BroadcastChannel(`ragbaz-chess:${match}`)); } catch { /* unavailable */ }
+  if (EMBED_ORIGIN && window.parent !== window) {
+    let listener;
+    channels.push({
+      postMessage: (m) => window.parent.postMessage(m, EMBED_ORIGIN),
+      addEventListener: (type, fn) => window.addEventListener(type, (listener = (e) => { if (e.source === window.parent && e.origin === EMBED_ORIGIN) fn(e); })),
+      removeEventListener: (type) => window.removeEventListener(type, listener),
+    });
+  }
+  disconnect = connectBridge(clock, { controllerOf: controller, match, channels });
+  $('bridge-info').textContent = `Channel ragbaz-chess:${match} · protocol ${PROTOCOL} · match ${match}. Agents on this origin need this id.`;
 }
-connectBridge(clock, { controllerOf: controller, channels });
+$('bridge').addEventListener('change', (e) => setBridge(e.currentTarget.checked));
+setBridge(false);
 
 // ---- typesetter: Markdoc runtime and plugins load on first use ------------
 const registry = createNotationRegistry();

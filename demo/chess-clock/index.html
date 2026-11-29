@@ -65,14 +65,18 @@
       <label class="check"><input type="checkbox" id="r-seal" checked> <span><b>Arbiter seal</b>: SHA-256 of the finished PGN.</span></label>
       <label class="check"><input type="checkbox" id="r-claims" checked> <span><b>Arbiter claims</b>: threefold repetition and 50-move draws.</span></label>
     </div>
-    <div><h3>Bridge protocol</h3>
-<pre class="code">{ragbaz:'chess', type:'hello'}
-{ragbaz:'chess', type:'move', side:'b', move:'Nf6'}
-{ragbaz:'chess', type:'press', side:'w'}
-{ragbaz:'chess', type:'resign', side:'w'}
+    <div><h3>Bridge (demo, opt-in)</h3>
+      <label class="check"><input type="checkbox" id="bridge"> <span><b>Enable bridge</b>: accept moves for sides set to Bridge on a per-match channel. Unauthenticated: anyone on this origin with the match id can send moves.</span></label>
+      <p id="bridge-info" class="seal"></p>
+<pre class="code">// every message carries
+{ragbaz:'chess', protocol:'ragbaz-chess/1', match}
+// plus one of
+{type:'hello'}
+{type:'move', side:'b', move:'Nf6'}
+{type:'press', side:'w'}
+{type:'resign', side:'w'}
 // replies and broadcasts
-{type:'snapshot', protocol:'ragbaz-chess/1', fen, turn,
- clock:{w,b}, legal:[…SAN], last, over}
+{type:'snapshot', fen, turn, clock:{w,b}, legal, last, over}
 {type:'error', error}</pre>
     </div>
   </div>

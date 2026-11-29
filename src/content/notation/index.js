@@ -18,34 +18,88 @@ export const NOTATION_PLUGINS = Object.freeze({
   comic: Object.freeze({ formats: ['comic'], inline: [], interactive: [], load: () => import('./comic.js') }),
 });
 
-const NAME = /^[a-z][a-z-]{0,30}$/;
+export const NAME = /^[a-z][a-z-]{0,30}$/;
+
+/** Render budgets. Source bytes are bounded by the document limit, but one
+ * source line can expand into many elements (e.g. repeated diagram markers),
+ * so output is budgeted per block and per document. Exceeding a budget is a
+ * visible refusal, never a silent truncation. */
+export const NOTATION_LIMITS = Object.freeze({ blockNodes: 20_000, blockText: 200_000, documentNodes: 80_000, documentText: 800_000 });
+
+export function createNotationBudget(limits = NOTATION_LIMITS) {
+  let nodes = 0, text = 0;
+  return {
+    /** Count a rendered tree against the budgets; throws a refusal when over. */
+    charge(tree, label) {
+      let n = 0, t = 0;
+      const stack = [tree];
+      while (stack.length) {
+        const node = stack.pop();
+        if (typeof node === 'string') { t += node.length; continue; }
+        if (!node || typeof node !== 'object') continue;
+        if (++n > limits.blockNodes) throw new Error(`Notation refused: ${label} block exceeds ${limits.blockNodes} elements`);
+        for (const value of Object.values(node.attributes || {})) t += String(value).length;
+        if (t > limits.blockText) throw new Error(`Notation refused: ${label} block exceeds ${limits.blockText} characters of output`);
+        for (const child of node.children || []) stack.push(child);
+      }
+      if ((nodes += n) > limits.documentNodes || (text += t) > limits.documentText) throw new Error(`Notation refused: document notation budget exceeded (${limits.documentNodes} elements, ${limits.documentText} characters)`);
+      return { nodes: n, text: t };
+    },
+    used: () => ({ nodes, text }),
+  };
+}
+
+const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+
+/** Copy and validate a descriptor so later mutation of the caller's object
+ * cannot change what the registry trusts. */
+function descriptor(id, d) {
+  const list = (value, name) => {
+    if (value === undefined) return Object.freeze([]);
+    if (!Array.isArray(value) || value.length > 16 || value.some((x) => typeof x !== 'string' || !NAME.test(x)) || new Set(value).size !== value.length) throw new Error(`Invalid notation plugin descriptor: ${id}.${name}`);
+    return Object.freeze([...value]);
+  };
+  if (!NAME.test(id) || !d || typeof d !== 'object' || typeof d.load !== 'function') throw new Error(`Invalid notation plugin descriptor: ${id}`);
+  const formats = list(d.formats, 'formats'), inline = list(d.inline, 'inline'), interactive = list(d.interactive, 'interactive');
+  if (!formats.length && !inline.length) throw new Error(`Invalid notation plugin descriptor: ${id} declares no formats`);
+  if (interactive.some((f) => !formats.includes(f))) throw new Error(`Invalid notation plugin descriptor: ${id}.interactive must be among its formats`);
+  return Object.freeze({ formats, inline, interactive, load: d.load });
+}
 
 /** Host-owned registry. `enabled` is `true` (all) or a list of plugin ids;
- * `plugins` may add host plugins with the same descriptor shape. */
+ * `plugins` may add host plugins with the same descriptor shape. Plugin code
+ * is trusted host code: the renderer's allowlists limit what it can emit, but
+ * they are not a sandbox for the module itself. */
 export function createNotationRegistry({ enabled = true, plugins = NOTATION_PLUGINS } = {}) {
   const ids = enabled === true ? Object.keys(plugins) : enabled;
-  if (!Array.isArray(ids) || ids.some((id) => !Object.prototype.hasOwnProperty.call(plugins, id))) throw new Error(`Unknown notation plugin: ${[].concat(ids).filter((id) => !plugins[id]).join(', ')}`);
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !Object.prototype.hasOwnProperty.call(plugins, id))) throw new Error(`Unknown notation plugin: ${[].concat(ids).filter((id) => !Object.prototype.hasOwnProperty.call(plugins, id)).join(', ')}`);
+  const table = new Map(ids.map((id) => [id, descriptor(id, plugins[id])]));
   const byFormat = new Map(), byInline = new Map(), cache = new Map();
-  for (const id of ids) {
-    const d = plugins[id];
-    if (!NAME.test(id) || typeof d.load !== 'function') throw new Error(`Invalid notation plugin descriptor: ${id}`);
-    for (const f of d.formats || []) { if (!NAME.test(f) || byFormat.has(f)) throw new Error(`Conflicting notation format: ${f}`); byFormat.set(f, id); }
-    for (const p of d.inline || []) { if (!NAME.test(p) || byInline.has(p)) throw new Error(`Conflicting inline notation: ${p}`); byInline.set(p, id); }
+  for (const [id, d] of table) {
+    for (const f of d.formats) { if (byFormat.has(f)) throw new Error(`Conflicting notation format: ${f}`); byFormat.set(f, id); }
+    for (const p of d.inline) { if (byInline.has(p)) throw new Error(`Conflicting inline notation: ${p}`); byInline.set(p, id); }
   }
 
   async function load(id) {
     if (!cache.has(id)) {
-      cache.set(id, Promise.resolve().then(plugins[id].load).then((module) => {
-        const plugin = module.plugin || module.default;
-        // The loader is host code, but the module must still match its descriptor.
-        if (!plugin || plugin.id !== id || typeof plugin.render !== 'function' || (plugin.formats || []).some((f) => !plugins[id].formats.includes(f))) throw new Error(`Notation plugin ${id} does not match its descriptor`);
-        return Object.freeze({ ...plugin, interactive: plugins[id].interactive || [] });
+      const d = table.get(id);
+      cache.set(id, Promise.resolve().then(d.load).then((module) => {
+        const plugin = module?.plugin || module?.default;
+        // The loader is host code, but the module must still match its descriptor exactly.
+        const ok = plugin && plugin.id === id && typeof plugin.version === 'string' && typeof plugin.render === 'function'
+          && Array.isArray(plugin.formats) && sameSet(plugin.formats, d.formats)
+          && (!d.inline.length || typeof plugin.renderInline === 'function')
+          && Object.entries(plugin.attributes || {}).every(([f, names]) => d.formats.includes(f) && Array.isArray(names) && names.every((x) => NAME.test(x)));
+        if (!ok) throw new Error(`Notation plugin ${id} does not match its descriptor`);
+        const attributes = Object.freeze(Object.fromEntries(Object.entries(plugin.attributes || {}).map(([f, names]) => [f, Object.freeze([...names])])));
+        return Object.freeze({ id, version: plugin.version, formats: d.formats, attributes, interactive: d.interactive, render: plugin.render, ...(plugin.renderInline ? { renderInline: plugin.renderInline } : {}) });
       }).catch((error) => { cache.delete(id); throw error; }));
     }
     return cache.get(id);
   }
 
   return {
+    createBudget: (limits) => createNotationBudget(limits),
     scan: (ast) => scanNotations(ast),
     inlineNotation: (content) => inlineNotation(content),
     renderFence: (plugin, format, source, options) => renderNotationFence(plugin, format, source, options),
@@ -86,16 +140,19 @@ export function scanNotations(ast) {
 /** Render a fence through its plugin and wrap it in a consistent figure.
  * Interactive formats additionally carry an inert marker and their source in a
  * template, for a host adapter; the static tree stays the complete reading. */
-export function renderNotationFence(plugin, format, source, { diagnose = () => {} } = {}) {
+export function renderNotationFence(plugin, format, source, { diagnose = () => {}, budget = createNotationBudget() } = {}) {
   const { attributes, body } = splitHeader(source, plugin.attributes?.[format] || []);
   const tree = plugin.render(format, body, attributes, { diagnose });
+  budget.charge(tree, format);
   const interactive = plugin.interactive.includes(format)
     ? [el('div', { 'data-notation': format }, []), el('template', { 'data-notation-spec': format }, [source])]
     : [];
   return el('figure', { class: `notation ${format}` }, [...(tree.name === 'figure' ? tree.children : [tree]), ...interactive]);
 }
 
-export function renderNotationInline(plugin, prefix, text, { diagnose = () => {} } = {}) {
+export function renderNotationInline(plugin, prefix, text, { diagnose = () => {}, budget = createNotationBudget() } = {}) {
   if (typeof plugin.renderInline !== 'function') throw new Error(`Notation plugin ${plugin.id} has no inline form`);
-  return el('span', { class: `notation-inline ${prefix}` }, [plugin.renderInline(prefix, text, { diagnose })]);
+  const tree = el('span', { class: `notation-inline ${prefix}` }, [plugin.renderInline(prefix, String(text).slice(0, 400), { diagnose })]);
+  budget.charge(tree, prefix);
+  return tree;
 }

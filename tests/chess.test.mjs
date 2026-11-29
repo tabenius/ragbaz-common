@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fromFEN, toFEN, perft, parseMove, toSAN, play, legalMoves, positionOutcome, START_FEN } from '../src/chess/engine.js';
+import { fromFEN, toFEN, perft, parseMove, toSAN, play, legalMoves, positionOutcome, positionKey, START_FEN } from '../src/chess/engine.js';
 import { parsePGN, replayPGN, exportPGN, tokenizePGN } from '../src/chess/pgn.js';
 import { createChessClock } from '../src/chess/clock.js';
 import { randomAgent, greedyAgent, feedAgent } from '../src/chess/agents.js';
-import { createBridgeHandler } from '../demo/chess-clock/bridge.js';
+import { createBridgeHandler, PROTOCOL } from '../demo/chess-clock/bridge.js';
 
 test('move generation matches published perft counts', () => {
   assert.equal(perft(fromFEN(START_FEN), 3), 8902);
@@ -136,29 +136,35 @@ test('reference agents only play legal moves and finish games', () => {
   assert.ok(legalMoves(fromFEN()).length === 20);
 });
 
-test('bridge only accepts sides set to Bridge and reports errors as data', () => {
+test('bridge isolates matches, validates envelopes and only serves Bridge sides', () => {
   const { clock } = fakeClock();
+  const match = 'a'.repeat(32), other = 'b'.repeat(32);
   const sides = { w: 'human', b: 'bridge' };
-  const handle = createBridgeHandler(clock, { controllerOf: (s) => sides[s] });
+  assert.throws(() => createBridgeHandler(clock, { controllerOf: () => 'bridge' }), /match id is required/);
+  const handle = createBridgeHandler(clock, { controllerOf: (s) => sides[s], match });
   const replies = [];
-  const reply = (m) => replies.push(m);
-  handle({ ragbaz: 'chess', type: 'hello' }, reply);
+  const send = (extra) => handle({ ragbaz: 'chess', protocol: PROTOCOL, match, ...extra }, (m) => replies.push(m));
+  send({ type: 'hello' });
   assert.equal(replies.at(-1).type, 'snapshot');
+  assert.equal(replies.at(-1).match, match);
   assert.equal(replies.at(-1).legal.length, 20);
   clock.start();
-  handle({ ragbaz: 'chess', type: 'move', side: 'w', move: 'e4' }, reply);
+  send({ type: 'move', side: 'w', move: 'e4' });
   assert.match(replies.at(-1).error, /not set to Bridge/);
   clock.move('e4');
-  handle({ ragbaz: 'chess', type: 'move', side: 'b', move: 'Ke7' }, reply);
+  send({ type: 'move', side: 'b', move: 'Ke7' });
   assert.match(replies.at(-1).error, /illegal/, 'the clock still checks the rules');
-  handle({ ragbaz: 'chess', type: 'move', side: 'b', move: 'e5' }, reply);
+  send({ type: 'move', side: 'b', move: 'e5' });
   assert.equal(replies.at(-1).type, 'snapshot');
-  handle({ ragbaz: 'chess', type: 'move', side: 'b', move: 'e6' }, reply);
+  send({ type: 'move', side: 'b', move: 'e6' });
   assert.match(replies.at(-1).error, /not your turn/);
-  handle({ ragbaz: 'chess', type: 'snapshot' }, reply);
-  handle({ type: 'move' }, reply);
-  handle(null, reply);
-  assert.equal(replies.length, 5, 'snapshots, foreign and empty messages are ignored');
+  const count = replies.length;
+  // Ignored without a reply: other matches, other protocols, snapshots, malformed envelopes.
+  handle({ ragbaz: 'chess', protocol: PROTOCOL, match: other, type: 'move', side: 'b', move: 'Nc6' }, (m) => replies.push(m));
+  handle({ ragbaz: 'chess', protocol: 'ragbaz-chess/0', match, type: 'hello' }, (m) => replies.push(m));
+  for (const extra of [{ type: 'snapshot' }, { type: 'move', side: 'b', move: 7 }, { type: 'move', side: 'x', move: 'Nc6' }, { type: 'move', side: 'b', move: 'N'.repeat(17) }, { type: 'hello', admin: true }, { type: 'eval' }]) send(extra);
+  handle(null, (m) => replies.push(m));
+  assert.equal(replies.length, count);
   assert.equal(clock.snapshot().moves.at(-1).source, 'bridge');
 });
 
@@ -166,3 +172,66 @@ function squareOf(move) {
   const name = (s) => 'abcdefgh'[s & 7] + ((s >> 3) + 1);
   return move ? `${name(move.from)}-${name(move.to)}` : null;
 }
+
+test('review: snapshots are frozen copies; consumers cannot change the game', () => {
+  const { clock } = fakeClock();
+  clock.start(); clock.move('e4');
+  const s = clock.snapshot();
+  assert.ok(Object.isFrozen(s) && Object.isFrozen(s.position.board) && Object.isFrozen(s.moves[0]));
+  assert.throws(() => { s.position.board[12] = 'P'; }, TypeError);
+  assert.throws(() => { s.remaining.w = 1; }, TypeError);
+  clock.resign('b');
+  const over = clock.snapshot();
+  assert.throws(() => { over.over.result = '0-1'; }, TypeError);
+  assert.equal(clock.snapshot().over.result, '1-0');
+  assert.equal(clock.snapshot().position.board[12], null, 'e2 is empty because the pawn moved, not because a snapshot was edited');
+  assert.equal(clock.snapshot().position.board[28], 'P');
+  assert.throws(() => { clock.legal()[0].to = 0; }, TypeError);
+});
+
+test('review: a seal never attaches to a different game', async () => {
+  const finished = (moves) => { const { clock } = fakeClock(); clock.start(); for (const m of moves) clock.move(m); return clock; };
+  const fools = ['f3', 'e5', 'g4', 'Qh4#'];
+  // Reset while the digest is pending.
+  let clock = finished(fools);
+  let pending = clock.seal(); clock.reset();
+  assert.equal(await pending, null); assert.equal(clock.snapshot().seal, null);
+  // Take back while pending.
+  clock = finished(fools);
+  pending = clock.seal(); clock.takeBack();
+  assert.equal(await pending, null); assert.equal(clock.snapshot().seal, null);
+  // Same-length replacement: reset and finish a different game of four plies.
+  clock = finished(fools);
+  pending = clock.seal(); clock.reset(); clock.start();
+  for (const m of ['f4', 'e5', 'g4', 'Qh4#']) clock.move(m);
+  assert.equal(await pending, null, 'the old digest is discarded');
+  assert.equal(clock.snapshot().seal, null);
+  const fresh = await clock.seal();
+  const digest = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(clock.pgn({ includeSeal: false })))).toString('hex');
+  assert.equal(fresh, digest);
+});
+
+test('review: repetition ignores an en passant square with no legal capture', () => {
+  const { clock } = fakeClock();
+  clock.start();
+  // 1.e4 leaves e3 as the en passant square, but no black pawn can capture.
+  for (const m of ['e4', 'Nf6', 'Nf3', 'Ng8', 'Ng1', 'Nf6', 'Nf3', 'Ng8']) clock.move(m);
+  assert.equal(clock.snapshot().over, null);
+  clock.move('Ng1');
+  assert.equal(clock.snapshot().over?.reason, 'threefold repetition', 'third occurrence of the position after 1.e4');
+  // A capturable en passant square still distinguishes positions.
+  const a = fromFEN('4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1');
+  const afterDouble = play(a, parseMove(a, 'e4'));
+  assert.match(positionKey(afterDouble), / e3$/);
+  assert.match(positionKey(fromFEN('4k3/8/8/8/3pP3/8/8/4K3 b - - 0 1')), / -$/);
+});
+
+test('review: a flag falling against a bare king is a draw', () => {
+  let t = 0;
+  const clock = createChessClock({ now: () => t, base: 1_000, increment: 0, fen: '4k3/8/8/8/8/8/8/R3K3 w - - 0 1' });
+  clock.start(); t += 2_000;
+  assert.deepEqual(clock.tick().over, { reason: 'White ran out of time; Black has a bare king', result: '1/2-1/2' });
+  const other = createChessClock({ now: () => t, base: 1_000, increment: 0, fen: '4k3/8/8/8/8/8/8/R3K3 w - - 0 1' });
+  other.start(); other.move('Ra2'); t += 2_000;
+  assert.equal(other.tick().over.result, '1-0', 'black flags while white still has a rook');
+});

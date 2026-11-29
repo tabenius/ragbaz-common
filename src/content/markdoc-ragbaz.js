@@ -554,10 +554,13 @@ async function resolveNotations(registry, ast) {
   const { formats, inline } = registry.scan(ast);
   const wanted = [...formats].filter(f => registry.pluginFor(f));
   const resolved = await registry.resolve({ formats: wanted, inline });
+  const budget = registry.createBudget();
   const used = [...new Set([...wanted.map(f => registry.pluginFor(f)), ...[...inline].filter(p => resolved.inline(p)).map(p => resolved.inline(p).id)])];
   const interactive = new Set();
   for (const format of wanted) for (const f of resolved.fence(format)?.interactive || []) interactive.add(f);
-  return { registry, resolved, used, interactive };
+  // Exact identities for build reports and provenance (which code rendered what).
+  const plugins = [...new Map([...wanted.map(f => resolved.fence(f)), ...[...inline].map(p => resolved.inline(p))].filter(Boolean).map(p => [p.id, { id: p.id, version: p.version, formats: [...p.formats] }])).values()];
+  return { registry, resolved, used, interactive, budget, plugins };
 }
 
 /** Lazy, host-owned declarative registry. Only used families are resolved. */
@@ -644,7 +647,7 @@ export async function renderDocument(source, options = {}) {
       const format = node.attributes.language;
       const notation = notations?.resolved.fence(format);
       if (notation) {
-        try { return toTag(notations.registry.renderFence(notation, format, source, { diagnose })); } catch (error) { return refuse(node, error.message); }
+        try { return toTag(notations.registry.renderFence(notation, format, source, { diagnose, budget: notations.budget })); } catch (error) { return refuse(node, error.message); }
       }
       if (visualization && VISUALIZATION_FORMATS.includes(format)) {
         const index = ++visualizationIndex;
@@ -671,7 +674,7 @@ export async function renderDocument(source, options = {}) {
       const inline = notations.registry.inlineNotation(content);
       const plugin = inline && notations.resolved.inline(inline.prefix);
       if (plugin) {
-        try { return toTag(notations.registry.renderInline(plugin, inline.prefix, inline.text, { diagnose })); } catch (error) { diagnose(error.message); return new Markdoc.Tag('code', { class: 'refusal' }, [content]); }
+        try { return toTag(notations.registry.renderInline(plugin, inline.prefix, inline.text, { diagnose, budget: notations.budget })); } catch (error) { diagnose(error.message); return new Markdoc.Tag('code', { class: 'refusal' }, [content]); }
       }
       return new Markdoc.Tag('code', {}, [content]);
     } } } : {}),
@@ -715,13 +718,14 @@ export async function renderDocument(source, options = {}) {
       }
       attrs += ` data-visualization="spec" data-id="${a['data-id']}" data-format="${a['data-format']}"`;
     }
-    if (name === 'div' && typeof a['data-notation'] === 'string') {
-      if (!notations?.interactive.has(a['data-notation'])) { diagnostics.push('Unsafe notation adapter marker refused'); return '<span class="refusal">Unsupported notation adapter marker</span>'; }
-      attrs += ` data-notation="${a['data-notation']}"`;
+    // Markers are validated and escaped here, independently of the registry.
+    if (name === 'div' && a['data-notation'] !== undefined) {
+      if (typeof a['data-notation'] !== 'string' || !/^[a-z][a-z-]{0,30}$/.test(a['data-notation']) || !notations?.interactive.has(a['data-notation'])) { diagnostics.push('Unsafe notation adapter marker refused'); return '<span class="refusal">Unsupported notation adapter marker</span>'; }
+      attrs += ` data-notation="${escapeHTML(a['data-notation'])}"`;
     }
-    if (name === 'template' && typeof a['data-notation-spec'] === 'string') {
-      if (!notations?.interactive.has(a['data-notation-spec'])) { diagnostics.push('Unsafe notation adapter template refused'); return '<span class="refusal">Unsupported notation adapter template</span>'; }
-      attrs += ` data-notation-spec="${a['data-notation-spec']}"`;
+    if (name === 'template' && a['data-notation-spec'] !== undefined) {
+      if (typeof a['data-notation-spec'] !== 'string' || !/^[a-z][a-z-]{0,30}$/.test(a['data-notation-spec']) || !notations?.interactive.has(a['data-notation-spec'])) { diagnostics.push('Unsafe notation adapter template refused'); return '<span class="refusal">Unsupported notation adapter template</span>'; }
+      attrs += ` data-notation-spec="${escapeHTML(a['data-notation-spec'])}"`;
     }
     const childPlain = plain || name === 'a' || name === 'code' || name === 'pre' || name === 'template' || SVG_ELEMENTS.has(name) || (name === 'span' && typeof a['data-source'] === 'string');
     if (SVG_ELEMENTS.has(name)) {
@@ -744,5 +748,5 @@ export async function renderDocument(source, options = {}) {
     ? `<p class="asset-provenance">Repository: ${safeLink(a.url) ? `<a href="${escapeHTML(safeLink(a.url))}" rel="noreferrer noopener">${escapeHTML(a.title || a.id)}</a>` : escapeHTML(a.id) + ' (unavailable URL)'}</p>`
     : `<p class="unavailable">Logo asset unavailable without explicit embedding: ${escapeHTML(a.id)} · ${escapeHTML(a.alt)}</p>`).join('');
   const html = assetNotes + render(tree);
-  return { html, manifest, headings, diagnostics: [...new Set(diagnostics)], clean: diagnostics.length === 0, usedDialects: used, theme, tree, resolvedRegistry, ...(options.visualizations ? { visualizations } : {}), ...(notations ? { usedNotations: notations.used } : {}) };
+  return { html, manifest, headings, diagnostics: [...new Set(diagnostics)], clean: diagnostics.length === 0, usedDialects: used, theme, tree, resolvedRegistry, ...(options.visualizations ? { visualizations } : {}), ...(notations ? { usedNotations: notations.used, notationPlugins: notations.plugins } : {}) };
 }

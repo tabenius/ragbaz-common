@@ -182,6 +182,19 @@ rule, decide deliberately whether this package follows.
 
 ## Changelog
 
+### 2026-11-29 — PR #30 review fixes (notation plugins, chess)
+
+Addresses the independent review on PR #30: clock snapshots are frozen
+copies; the seal is bound to a game generation and stale digests are
+discarded; the demo bridge is opt-in, match-isolated and envelope-validated,
+with parent posting only to a configured origin; repetition keys count en
+passant only when a legal capture exists, and the clock's rule scope is
+documented (bare-king flag draws; fivefold/75-move/dead positions not
+implemented); notation rendering has per-block and per-document output budgets
+plus chess ply/diagram caps; the registry copies, freezes and exactly checks
+descriptors and modules; adapter markers are validated and escaped at
+serialization; render results report `notationPlugins` identities.
+
 ### 2026-11-29 — notation plugins, chess rules and clock (additive)
 
 New, not extracted from a product: a single-file "agent chess clock" prototype
@@ -205,7 +218,7 @@ removal to record in `ADOPTION.md`.
 - `markdoc-ragbaz.js` imports nothing from the notation layer; a host passes a
   registry. The standalone reader does not enable notations. Its frozen hashes
   were re-frozen: outside the embedded runtime script all five outputs are
-  byte-identical to `fa47a24`, and the runtime grew by the ~2 KB hook only.
+  byte-identical to `fa47a24`, and the runtime grew by the ~2.4 KB hook only.
 
 ### 2026-11-14 — component manifest schema 0.2.0 lives here
 

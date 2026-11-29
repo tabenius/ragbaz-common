@@ -71,9 +71,44 @@ test('host enables a subset; disabled formats remain plain code', async () => {
   await assert.rejects(() => renderDocument('x', { notations: true }), /must be a registry/);
 });
 
-test('a loaded module must match its descriptor', async () => {
-  const registry = createNotationRegistry({ plugins: { chem: { formats: ['chem'], load: async () => ({ plugin: { id: 'other', formats: ['chem'], render() {} } }) } } });
-  await assert.rejects(() => registry.resolve({ formats: ['chem'] }), /does not match its descriptor/);
+test('a loaded module must match its descriptor exactly', async () => {
+  const module = (plugin) => ({ chem: { formats: ['chem', 'ce'], inline: ['chem'], load: async () => ({ plugin }) } });
+  const base = { id: 'chem', version: '1', formats: ['chem', 'ce'], render() {}, renderInline() {} };
+  for (const plugin of [{ ...base, id: 'other' }, { ...base, formats: ['chem'] }, { ...base, version: undefined }, { ...base, renderInline: undefined }, { ...base, attributes: { other: ['caption'] } }]) {
+    await assert.rejects(() => createNotationRegistry({ plugins: module(plugin) }).resolve({ formats: ['chem'] }), /does not match its descriptor/);
+  }
+  await createNotationRegistry({ plugins: module(base) }).resolve({ formats: ['chem'] });
+  // Descriptors are copied: mutating the caller's object later changes nothing.
+  const plugins = { chem: { formats: ['chem'], interactive: [], load: async () => ({ plugin: { ...base, formats: ['chem'] } }) } };
+  const registry = createNotationRegistry({ plugins });
+  plugins.chem.formats.push('evil'); plugins.chem.interactive.push('chem');
+  assert.deepEqual(registry.formats(), ['chem']);
+  assert.deepEqual((await registry.resolve({ formats: ['chem'] })).fence('chem').interactive, []);
+  for (const bad of [{ formats: ['Bad'] , load() {} }, { formats: ['a'], interactive: ['b'], load() {} }, { formats: [], load() {} }, { formats: ['a', 'a'], load() {} }]) {
+    assert.throws(() => createNotationRegistry({ plugins: { x: bad } }), /Invalid notation plugin descriptor/);
+  }
+});
+
+test('render budgets refuse runaway output visibly, per block and per document', async () => {
+  const registry = createNotationRegistry();
+  const many = fence('pgn', '1. e4 ' + Array(20).fill('{#}').join(' '));
+  const r = await renderDocument(many, { notations: registry });
+  assert.ok(r.diagnostics.some((d) => /at most 16 diagrams/.test(d)), r.diagnostics.join());
+  assert.match(r.html, /<aside class="refusal">/);
+  // Each block is within its budget, but together they exceed the document's.
+  const block = fence('pgn', '1. e4 ' + Array(16).fill('{#}').join(' '));
+  const doc = await renderDocument(Array(60).fill(block).join('\n'), { notations: registry });
+  assert.ok(doc.diagnostics.some((d) => /document notation budget exceeded/.test(d)), doc.diagnostics.slice(0, 2).join());
+  assert.ok(doc.html.includes('notation pgn') && doc.html.includes('class="refusal"'), 'earlier blocks render; later ones are refused');
+  const longGame = fence('pgn', Array(301).fill('1. Nf3 Nf6 2. Ng1 Ng8').join(' '));
+  assert.ok((await renderDocument(longGame, { notations: registry })).diagnostics.some((d) => /at most 600 half-moves/.test(d)));
+  const { createNotationBudget } = await import('../src/content/notation/index.js');
+  assert.throws(() => createNotationBudget({ blockNodes: 2, blockText: 100, documentNodes: 10, documentText: 100 }).charge({ name: 'p', attributes: {}, children: [{ name: 'b', attributes: {}, children: [] }, { name: 'b', attributes: {}, children: [] }] }, 'x'), /exceeds 2 elements/);
+});
+
+test('render results name the exact plugins used', async () => {
+  const r = await renderDocument(fence('chem', 'H2O') + '`san: e4`', { notations: createNotationRegistry() });
+  assert.deepEqual(r.notationPlugins.sort((a, b) => a.id.localeCompare(b.id)), [{ id: 'chem', version: '1', formats: ['chem'] }, { id: 'chess', version: '1', formats: ['chess', 'pgn'] }]);
 });
 
 test('invalid notation is refused visibly with a diagnostic, never half-trusted', async () => {
@@ -100,7 +135,7 @@ test('invalid notation is refused visibly with a diagnostic, never half-trusted'
 
 test('notation markers cannot be forged by other trees', async () => {
   // A host-registered plugin that tries to emit unknown adapter markers is refused at render time.
-  const plugins = { evil: { formats: ['evil'], interactive: [], load: async () => ({ plugin: { id: 'evil', formats: ['evil'], render: () => ({ name: 'div', attributes: { 'data-notation': 'drums', onclick: 'x()', style: 'color:red' }, children: [{ name: 'iframe', attributes: {}, children: [] }] }) } }) } };
+  const plugins = { evil: { formats: ['evil'], interactive: [], load: async () => ({ plugin: { id: 'evil', formats: ['evil'], version: '1', render: () => ({ name: 'div', attributes: { 'data-notation': 'drums" onclick="x()', style: 'color:red' }, children: [{ name: 'iframe', attributes: {}, children: [] }] }) } }) } };
   const r = await renderDocument(fence('evil', 'x'), { notations: createNotationRegistry({ plugins }) });
   assert.match(r.html, /Unsupported notation adapter marker/);
   assert.doesNotMatch(r.html, /onclick|style=|<iframe/);

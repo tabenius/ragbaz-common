@@ -7,6 +7,8 @@ import { el, n, fail, flag, caption, SYMBOL_FONT, TEXT_FONT } from './tree.js';
 
 const GLYPH = { K: '♚︎', Q: '♛︎', R: '♜︎', B: '♝︎', N: '♞︎', P: '♟︎' };
 const FIGURINE = { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘' };
+// Work bounds per block, before the generic output budget.
+export const CHESS_LIMITS = Object.freeze({ plies: 600, diagrams: 16 });
 const COLORS = { light: '#ecdcc2', dark: '#ae865c', mark: '#e7c55a', frame: '#3a2418', ink: '#1b1612', paper: '#ffffff', muted: '#6b625a' };
 
 /** Static SVG board. 40-unit squares, coordinates outside the frame. */
@@ -46,7 +48,9 @@ export function figurineTree(san) {
 
 function diagram(attrs, body) {
   let pos = fromFEN(attrs.fen || START_FEN), last = null;
-  for (const token of body.trim() ? body.trim().split(/\s+/) : []) {
+  const tokens = body.trim() ? body.trim().split(/\s+/) : [];
+  if (tokens.length > CHESS_LIMITS.plies * 2) fail(`more than ${CHESS_LIMITS.plies} moves in a diagram`);
+  for (const token of tokens) {
     if (/^\d+\.+$/.test(token) || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(token)) continue;
     const text = token.replace(/^\d+\.+/, '');
     const move = parseMove(pos, text);
@@ -61,6 +65,10 @@ function diagram(attrs, body) {
 
 function game(attrs, body, diagnose) {
   const parsed = parsePGN(body);
+  const plies = parsed.tokens.filter((t) => t.kind === 'move').length;
+  const diagrams = parsed.tokens.filter((t) => t.kind === 'comment' && t.value.replace(/\[%[^\]]*\]/g, '').trim() === '#').length;
+  if (plies > CHESS_LIMITS.plies) fail(`a game score may have at most ${CHESS_LIMITS.plies} half-moves (found ${plies})`);
+  if (diagrams > CHESS_LIMITS.diagrams) fail(`a game score may place at most ${CHESS_LIMITS.diagrams} diagrams (found ${diagrams})`);
   const game = replayPGN(parsed, { fen: attrs.fen });
   const { tags } = parsed;
   const moves = [];

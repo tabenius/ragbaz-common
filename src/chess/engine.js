@@ -53,8 +53,15 @@ export function toFEN(pos) {
   return `${out} ${pos.turn} ${pos.castle || '-'} ${pos.ep < 0 ? '-' : squareName(pos.ep)} ${pos.half} ${pos.full}`;
 }
 
-/** Repetition key: placement, side, castling and en passant. */
-export const positionKey = (pos) => toFEN(pos).split(' ').slice(0, 4).join(' ');
+/** Repetition key (FIDE 9.2.3): placement, side to move, castling rights and
+ * en passant — the en passant square counts only when a legal en passant
+ * capture actually exists, so a double pawn step that cannot be captured does
+ * not make an otherwise identical position different. */
+export function positionKey(pos) {
+  const [placement, turn, castle] = toFEN(pos).split(' ');
+  const ep = pos.ep >= 0 && legalMoves(pos).some((m) => m.enPassant) ? squareName(pos.ep) : '-';
+  return `${placement} ${turn} ${castle} ${ep}`;
+}
 
 export function isAttacked(pos, square, by) {
   const f = square & 7, r = square >> 3, white = by === 'w', b = pos.board;

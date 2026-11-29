@@ -1,6 +1,13 @@
 // Two-sided chess clock with an opt-in, rule-checked move log. A pure state
 // machine: the host supplies `now()` and calls `tick()` from its own frame
 // loop; no timers, DOM or network live here. Rituals are recorded in the PGN.
+//
+// Rule scope: checkmate, stalemate, threefold repetition and the 50-move rule
+// (as automatic arbiter claims), flag fall, resignation and agreed draws. When
+// a flag falls against a bare king the game is drawn; other "cannot mate"
+// combinations, dead positions and the automatic fivefold/75-move rules are
+// not implemented. Snapshots are frozen copies: a consumer cannot change the
+// game except through these methods.
 import { fromFEN, START_FEN, parseMove, toSAN, play, positionKey, positionOutcome, legalMoves } from './engine.js';
 import { exportPGN } from './pgn.js';
 
@@ -16,6 +23,11 @@ export const INCREMENT_MODES = Object.freeze(['fischer', 'bronstein', 'none']);
 export const RITUALS = Object.freeze({ handshake: 'handshake', touchMove: 'touch-move', seal: 'seal', claims: 'arbiter-claims' });
 const other = (side) => (side === 'w' ? 'b' : 'w');
 const SOURCE = /^[\w:.-]{1,40}$/;
+function freeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); for (const v of Object.values(value)) freeze(v); }
+  return value;
+}
+const bareKing = (pos, side) => pos.board.every((p) => !p || (side === 'w' ? p === p.toLowerCase() : p === p.toUpperCase()) || p.toUpperCase() === 'K');
 
 export function createChessClock(options = {}) {
   const now = options.now || (() => globalThis.performance?.now?.() ?? Date.now());
@@ -34,7 +46,8 @@ export function createChessClock(options = {}) {
 
   function reset() {
     const position = fromFEN(config.fen);
-    s = { started: false, paused: false, over: null, running: null, last: 0, spent: 0, remaining: { w: config.base, b: config.base }, ready: { w: false, b: false }, position, history: [], moves: [], presses: [], keys: { [positionKey(position)]: 1 }, seal: null, date: null };
+    // `generation` changes whenever the game a pending seal describes could change.
+    s = { generation: (s?.generation ?? 0) + 1, started: false, paused: false, over: null, running: null, last: 0, spent: 0, remaining: { w: config.base, b: config.base }, ready: { w: false, b: false }, position, history: [], moves: [], presses: [], keys: { [positionKey(position)]: 1 }, seal: null, date: null };
     emit();
   }
 
@@ -49,7 +62,9 @@ export function createChessClock(options = {}) {
     s.spent += dt;
     if (s.remaining[s.running] <= 0) {
       s.remaining[s.running] = 0;
-      finish(`${config.players[s.running]} ran out of time`, s.running === 'w' ? '0-1' : '1-0');
+      const flagged = s.running, opponent = other(flagged);
+      if (config.record && bareKing(s.position, opponent)) finish(`${config.players[flagged]} ran out of time; ${config.players[opponent]} has a bare king`, '1/2-1/2');
+      else finish(`${config.players[flagged]} ran out of time`, flagged === 'w' ? '0-1' : '1-0');
     }
     return snapshot();
   }
@@ -118,6 +133,7 @@ export function createChessClock(options = {}) {
     tick(); if (s.over) return fail('flag fell');
     const side = pos.turn, san = toSAN(pos, m), before = { ...s.remaining };
     s.history.push(pos);
+    s.generation++;
     s.position = play(pos, m);
     const elapsedMs = credit(side);
     s.moves.push({ side, number: pos.full, san, from: m.from, to: m.to, elapsedMs, clockMs: s.remaining[side], source: SOURCE.test(source) ? source : 'unknown', before });
@@ -137,6 +153,7 @@ export function createChessClock(options = {}) {
     if (s.started && !s.paused && !s.over) return fail('pause first');
     const last = s.moves.pop(), key = positionKey(s.position);
     s.keys[key] -= 1;
+    s.generation++;
     s.position = s.history.pop();
     s.remaining = { ...last.before };
     s.running = s.position.turn; s.over = null; s.seal = null; s.spent = 0;
@@ -171,28 +188,34 @@ export function createChessClock(options = {}) {
     return exportPGN({ tags: header, moves: s.moves, result: s.over?.result || '*' });
   }
 
-  /** SHA-256 over the PGN without its Seal tag. */
+  /** SHA-256 over the finished PGN without its Seal tag. A digest of this
+   * scoresheet, not an arbiter signature or verified provenance. If the game
+   * changes while the digest is computed (reset, take-back, reconfigure) the
+   * result is discarded and null is returned. */
   async function seal() {
     if (!s.over || !config.rituals.seal) return null;
-    const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(pgn({ includeSeal: false })));
+    const game = s, generation = s.generation, text = pgn({ includeSeal: false });
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    if (s !== game || s.generation !== generation || !s.over) return null;
     s.seal = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
     emit();
     return s.seal;
   }
 
   function snapshot() {
-    return {
-      started: s.started, paused: s.paused, over: s.over, running: s.running,
-      remaining: { ...s.remaining }, ready: { ...s.ready }, position: s.position,
-      moves: s.moves.map(({ before, ...m }) => m), presses: [...s.presses], seal: s.seal,
+    return freeze({
+      started: s.started, paused: s.paused, over: s.over && { ...s.over }, running: s.running, generation: s.generation,
+      remaining: { ...s.remaining }, ready: { ...s.ready },
+      position: { ...s.position, board: [...s.position.board] },
+      moves: s.moves.map(({ before, ...m }) => ({ ...m })), presses: s.presses.map((p) => ({ ...p })), seal: s.seal,
       config: { ...config, rituals: { ...config.rituals }, players: { ...config.players } },
-    };
+    });
   }
 
   configure(options);
   return {
     configure, reset, tick, start, ready, pause, press, move, takeBack, resign, agreeDraw, pgn, seal, snapshot,
-    legal: () => legalMoves(s.position),
+    legal: () => legalMoves(s.position).map((m) => freeze({ ...m })),
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };
 }
