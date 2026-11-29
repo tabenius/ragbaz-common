@@ -83,6 +83,44 @@ ragbaz-common
 - **ProseMirror/Tiptap**: tags as atom nodes carrying their exact source text;
   only for an optional visual view.
 
+## Plugins and their documentation inside the editor
+
+Lazy-loaded parts (notation plugins, visualization profiles, interactive
+adapters) already register through a host registry: fence language → plugin id,
+loaded with `import()` (`notation/index.js`, `lazy-notations.js`). The editor uses
+that same registry, so a plugin added once is fully integrated without editor
+changes.
+
+- **Self-describing descriptors, loaded eagerly; code loaded lazily.** Each
+  registry entry gains a small static `editor` block next to its id and formats:
+  `summary`, `docs` (a short Markdoc page: purpose, syntax, limits), `examples`
+  (insertable source snippets), `attributes` (schema with `matches` values) and
+  `formats`. Descriptors are tiny and ship with the core; the plugin module is
+  imported only when a document contains its fence or tag, or when the author
+  opens its documentation.
+- **Completion with documentation.** Opening a fence or a `{%` tag offers every
+  registered notation and tag; each item shows its summary, and the detail pane
+  renders its `docs` page with the shared renderer. Accepting inserts the first
+  example as a snippet with tab stops.
+- **Hover and diagnostics link to docs.** Hovering a fence language, tag or
+  attribute shows its documentation; every plugin diagnostic carries a `code`
+  that links to the matching section of that plugin's docs.
+- **Live semantic help after lazy load.** Once a plugin is loaded, `describe()`
+  feeds a small inline summary (for example "chess: 41 plies, White to move,
+  checkmate") and `validate()` feeds located diagnostics; notation blocks can
+  show a static preview widget through `renderStatic`.
+- **Insert palette.** One command lists all registered parts grouped by family
+  (notations, visualizations, CAD, agreements) with their docs and examples, so
+  authors discover features without leaving the source.
+- **One documentation source.** The same `docs` pages generate the published
+  reference (`docs/NOTATION.md` and the dialect reference), the VS Code hover text
+  through the exported schema, and the in-editor help. A test fails when a
+  registered plugin lacks docs or an example, or when an example does not
+  validate cleanly.
+- **Budget-aware.** Loading a plugin respects the existing per-plugin and
+  per-document rendering budgets; documentation and examples never execute
+  authored code.
+
 ## Staying in sync with Markdoc
 
 1. **Public API only.** No forked parser; the core uses the functions the official
@@ -116,7 +154,7 @@ labels, same 128 KiB limit, same "Previewing never uploads" rule.
 | M1 | Core: `schema`, `analyze`, `complete`, positions; schema export for VS Code | Node tests over the corpus; official server loads the exported schema |
 | M2 | CodeMirror adapter: syntax, lint, completion, folding | Conformance test green; browser test; bundle < 250 KB gzip with CodeMirror |
 | M3 | Pieces V2 editor slot uses it (Dash + pieces.ragbaz.cc) | V2 browser suites pass with the CodeMirror editor |
-| M4 | Notation diagnostics inline; optional Worker | Chess/chem fixtures show located errors; 128 KiB source stays responsive |
+| M4 | Plugin descriptors with docs and examples; completion detail, hover, insert palette; lazy plugin load; inline diagnostics and `describe()` summaries; optional Worker | Every registered plugin has docs and a valid example (test); chess/chem fixtures show located errors; 128 KiB source stays responsive |
 | M5 | Optional rich view; VS Code companion for notation diagnostics | Toggle never alters bytes (round-trip test) |
 
 ## Risks
