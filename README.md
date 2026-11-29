@@ -57,6 +57,18 @@ transports or additional approval authority.
 Every module is parameterised. Nothing in `src/` imports a product's config,
 reads a hard-coded origin, or assumes a table prefix.
 
+### Notation plugins and chess clock
+
+Opt-in [notation plugins](docs/NOTATION.md) typeset chess (validated PGN and
+diagrams), chemistry, guitar chords, drum grids, a melodic staff, small graphs,
+SRT/WebVTT subtitles and comic scripts from ordinary fenced blocks. A host
+enables them with `renderDocument(source, { notations })`; each plugin module is
+imported only when a document uses its fence language, and every element it
+produces passes the existing renderer allowlists. Without `notations`, output is
+unchanged. `src/chess/` adds library-free rules, PGN and a pure chess-clock state
+machine; `demo/chess-clock/` is a host page with reference agents and a message
+bridge for external agents.
+
 ### Reusable Markdoc document surface
 
 Opt-in [visualization profiles](docs/VISUALIZATIONS.md) accept Mermaid/PlantUML
