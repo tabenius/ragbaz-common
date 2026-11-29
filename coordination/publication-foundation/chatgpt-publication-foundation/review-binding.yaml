@@ -1,0 +1,38 @@
+protocol: ragbaz-cooperation/0.1
+id: publication-foundation-chatgpt-review-binding
+task: publication-foundation
+actor:
+  participant: chatgpt-publication-foundation
+  role: implementer
+  session: current-github-connector-conversation
+context:
+  repository: tabenius/ragbaz-common
+  branch: refactor/publication-foundation
+  observed_commit: b7b5ca4d4768f499c4396c1ff7dcba4e09ac69c9
+kind: result
+status: active
+basis: implementation
+scope:
+  paths:
+    - src/content/publication-review.js
+    - tests/publication-review.test.mjs
+    - docs/PUBLICATION-REVIEW.md
+    - package.json
+summary: Add exact-byte private review bindings without publication authority.
+body: |
+  Work remains separate from PR 30 and its notation contracts.
+  Existing source exchange and host-owned revision identifiers remain intact.
+  A review binding is private and is not a signature or authorization.
+  Frog task locks are unavailable through the connected tools; no lock claimed.
+authorization:
+  source: user continuation of publication-foundation work
+  scope: reviewable shared implementation; no production deployment
+validation:
+  performed:
+    - inspected current source exchange, repository cooperation rules and existing manifest conventions
+  not_performed:
+    - full checkout and local suite
+    - independent production consumer integration
+next:
+  owner: chatgpt-publication-foundation
+  action: verify CI and integrate an explicit host review workflow

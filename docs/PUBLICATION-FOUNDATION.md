@@ -32,3 +32,7 @@ Use explicit allowlisting for a public projection. Unknown classifications and m
 First document ownership and existing contracts; then implement the smallest adapter pair and negative fixtures. Reuse current authenticated storage rather than create a new vault unless a demonstrated trust boundary requires it. Next add explicitly reviewed publication projections, then encrypted replication and collaboration. Maintain existing capability URLs and legacy formats until an opt-in migration has verified parity. Keep product-specific routes, deployment details, real content and confidential operational inventories outside this public package.
 
 Open decisions: canonical manifest compatibility, release projection representation, key recovery, licensing, federation trust roots, and how to identify an equivalent source across explicit migrations. Do not infer these from shared filenames, user emails, or matching hashes.
+
+## Executable pilot slices
+
+[Source exchange](SOURCE-EXCHANGE.md) and [private publication review binding](PUBLICATION-REVIEW.md) are additive experiments. Neither changes release authority or establishes a fleet-wide revision identity.
