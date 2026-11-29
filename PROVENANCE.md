@@ -182,6 +182,31 @@ rule, decide deliberately whether this package follows.
 
 ## Changelog
 
+### 2026-11-29 — notation plugins, chess rules and clock (additive)
+
+New, not extracted from a product: a single-file "agent chess clock" prototype
+(written in a Claude session for this repository's owner) was split into
+modules here. Nothing outside the prototype owned this logic, so there is no
+removal to record in `ADOPTION.md`.
+
+- `src/chess/` — rules engine (perft-checked), PGN tokenizer/replay/export,
+  pure clock state machine with rituals and SHA-256 seal, reference agents.
+- `src/content/notation/` — lazily loaded plugin registry and eight plugins.
+  `renderDocument` gains an opt-in `notations` option and reports
+  `usedNotations`; without it, rendering is byte-for-byte unchanged.
+- Allowlist widening, additive: HTML `sub`/`sup`; SVG `path` stroke and
+  stroke-width, `rect` stroke-width, `text` font-weight/stroke/stroke-width/
+  paint-order (enumerated values only). Two inert markers,
+  `div[data-notation]` and `template[data-notation-spec]`, are emitted only
+  for interactive formats of enabled plugins and refused otherwise.
+- Host-side `demo/markdoc-ragbaz/lazy-notations.js` and per-format adapters
+  (drum playback, subtitle scrubbing); `demo/chess-clock/` demo with a
+  BroadcastChannel/postMessage bridge.
+- `markdoc-ragbaz.js` imports nothing from the notation layer; a host passes a
+  registry. The standalone reader does not enable notations. Its frozen hashes
+  were re-frozen: outside the embedded runtime script all five outputs are
+  byte-identical to `fa47a24`, and the runtime grew by the ~2 KB hook only.
+
 ### 2026-11-14 — component manifest schema 0.2.0 lives here
 
 `schemas/ragbaz.component.schema.json` becomes the canonical home of the RAGBAZ

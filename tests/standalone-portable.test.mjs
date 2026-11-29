@@ -12,13 +12,16 @@ import { buildMetaDocument } from '../scripts/build-markdoc-ragbaz-sci-tufte.mjs
 const fixture = '# Portable fixture\n\nExact **åäö** words.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n<script>window.INJECTED=true</script>\n';
 // Frozen after the deliberate 2026-10-26 Chart.js/Cytoscape.js adapter and
 // scientific-identifier links and reading-copy reconciliation. Earlier equivalence was
-// checked against 0fdff6e before the SVG work.
+// checked against 0fdff6e before the SVG work. Re-frozen 2026-11-29 for the
+// opt-in notation hook in markdoc-ragbaz.js: outside the embedded runtime script
+// the five outputs are byte-identical to fa47a24; the runtime grew by the ~2 KB
+// hook and carries no notation plugin code.
 const expected = {
-  'markdoc-ragbaz-sci-tufte': 'c3e269594d2e81516ffd7659cab9edb52eece6e4f30b8028f0a15ff7ae3152bf',
-  heartfulness: '9fd4e17edf94ca0bbbc3a46a009ea880c9fbb25f57196ed821852e7105ca8c75',
-  'aether-prima-materia': 'f22cc5372a365126dd0661414b235096d5d4ec40320d77bf503decc5b06c022b',
-  'aether-sun-and-moon': 'a0d5c4c85600dd009c32f32fa3e7f3f016900e110ce89d2862c651ec17fc7874',
-  'aether-blackening': 'dad4b6bc5d266e0c9fde1c580d57f4f75d14d5aa5edb1449320d36c7b54a7510',
+  'markdoc-ragbaz-sci-tufte': 'aa5cb175c2c7923154da1adafdc6bc34b8610a4323852a86ed483261e3754861',
+  heartfulness: 'f420e6743195f6ac71fcd3bfcf101b2dd3990f153408d520c2c60ca10f72f932',
+  'aether-prima-materia': '32a6759ed6596fb01971c27a291f52b3437eee35e952981bb2f0bd11a592de54',
+  'aether-sun-and-moon': 'ba90e2c0ce316b79fcd3097d40918169090f76a2fb8bf328d431be36de7ee405',
+  'aether-blackening': '387601e65e441dcb093a766c9808159f70d6fba5284877f303a2a3355fc730f6',
 };
 const base = JSON.parse(await readFile(new URL('../demo/markdoc-ragbaz/registry.json', import.meta.url), 'utf8'));
 

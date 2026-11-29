@@ -1,0 +1,55 @@
+protocol: ragbaz-cooperation/0.1
+id: notation-plugins-claude-opus-session-01HL4gvg-001
+task: rc-notation-plugins
+actor:
+  participant: claude-opus-session-01HL4gvg
+  role: implementer
+  session: claude-code-session-01HL4gvgVtQNygaFV4dZtTXf
+context:
+  repository: tabenius/ragbaz-common
+  branch: rc-notation-plugins
+  observed_commit: fa47a2413ea37044eefcbe74b69bd65d30ff7f9d
+kind: result
+status: completed
+basis: observation
+to: [human-owner]
+summary: Split the single-file agent chess clock prototype into lazily loaded markdoc-ragbaz notation plugins, library-free chess modules and a demo host.
+body: |
+  Requested by the human owner in chat: "refactor everything into ragbaz-common
+  as several smaller modules/plugins and enable lazy-loading of plugins".
+  frog is not installed in this session, so no task or lock was claimed; the
+  work is isolated on the rc-notation-plugins review branch.
+
+  src/chess/ holds rules (perft-checked), PGN and a pure clock state machine.
+  src/content/notation/ holds a host-owned registry that imports a plugin only
+  when a rendered document uses one of its fence languages, plus eight plugins
+  (chess/pgn, chem, chords, drums, staff, graph, srt/vtt, comic). renderDocument
+  gains an opt-in `notations` registry option; markdoc-ragbaz.js imports nothing
+  from the notation layer, so the standalone reader carries no plugin code.
+  Plugin output is element trees re-checked by the existing allowlists. The
+  allowlists were widened additively (sub/sup; a few enumerated SVG stroke and
+  font attributes) and two inert interactive markers were added; both are
+  listed in PROVENANCE.md.
+
+  Inference, not verified: the demo pages run under Vite's dev server like the
+  existing demo, but they were exercised here only through an esbuild bundle
+  served over local HTTP, not through `npm run demo`.
+evidence:
+  - Chromium (playwright, esbuild --splitting bundle): Markdoc runtime and each plugin requested as separate chunks only after the typesetter scrolled into view; agents played 30 plies; a second tab moved Black over BroadcastChannel; hjkl/Enter played e4 on the board.
+  - Standalone outputs compared against fa47a24 for all five templates: identical outside the embedded runtime script; runtime grew by about 2 KB and contains no plugin code.
+authorization:
+  source: human-owner chat request, 2026-11-29
+  scope: refactor into ragbaz-common modules with lazy-loaded plugins; branch and PR
+validation:
+  performed:
+    - npm test — 220/221 pass; the single failure (markdoc-browser "network-disabled font loading falls back visibly") also fails on unchanged main in this sandbox
+    - npm run typecheck — clean
+    - npm run test:widgets — 21/21
+    - node --test tests/chess.test.mjs tests/notation.test.mjs — 22/22
+  not_performed:
+    - npm run demo / demo:build through Vite
+    - Independent security review of the allowlist additions
+    - Enabling notations in the standalone reader (deliberately out of scope)
+next:
+  owner: human-owner
+  action: Review the allowlist additions and the re-frozen standalone hashes; decide whether the standalone reader should ship notations.
