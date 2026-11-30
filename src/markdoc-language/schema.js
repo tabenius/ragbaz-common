@@ -3,6 +3,7 @@
 // change. Plain data plus Markdoc attribute types; no rendering code.
 import { BUILTIN_REGISTRY } from '../content/markdoc-ragbaz.js';
 import { NOTATION_PLUGINS } from '../content/notation/index.js';
+import { TAG_DOCS, NOTATION_DOCS } from './docs.js';
 
 /** @param {{ dialects?: string[] }} [profile] dialects to allow; all built-ins by default */
 export function editorSchema(profile = {}) {
@@ -18,10 +19,11 @@ export function editorSchema(profile = {}) {
         attributes: Object.fromEntries((spec.attrs ?? []).map(attr => [attr, { type: String }])),
         description: `${tag} · ${name} dialect → <${spec.element}>`,
         dialect: name,
+        ...(TAG_DOCS[tag] ?? {}),
       };
     }
   }
-  const notations = Object.entries(NOTATION_PLUGINS).map(([id, plugin]) => ({ id, formats: [...plugin.formats], inline: [...plugin.inline], load: plugin.load }));
+  const notations = Object.entries(NOTATION_PLUGINS).map(([id, plugin]) => ({ id, formats: [...plugin.formats], inline: [...plugin.inline], load: plugin.load, ...(NOTATION_DOCS[id] ?? {}) }));
   return { tags, notations };
 }
 
