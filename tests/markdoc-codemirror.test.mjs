@@ -64,7 +64,8 @@ test('lint, completion and folding through CodeMirror', async () => {
   const state = EditorState.create({ doc, extensions: [markdocRagbaz({ schema }), field] });
   const lint = await markdocLintSource(schema, field)({ state });
   // An unfinished `{% cal` (no `%}`) is plain text to Markdoc, so it is not an error yet.
-  assert.deepEqual(lint.map(d => d.message).sort(), ['Chess: illegal or unreadable move "Qx7" at 2.', "Invalid attribute: 'colour'"].sort());
+  assert.deepEqual(lint.map(d => d.message).sort(), ['Chess: illegal or unreadable move "Qx7" at 2.', "Invalid attribute: 'colour'", 'White – Black: 2 half-moves, result *; validation stopped at an illegal move'].sort());
+  assert.equal(lint.find(d => d.message.startsWith('White')).severity, 'info', 'describe() summary is an info note');
   const result = markdocCompletionSource(schema)(new CompletionContext(state, doc.length, true));
   assert.equal(result.options[0].label, 'callout'); assert.equal(result.options[0].apply, 'callout %}');
   assert.equal(state.field(field).folds.length, 2);

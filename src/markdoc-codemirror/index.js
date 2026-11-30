@@ -9,8 +9,10 @@ import { parser as markdownParser, GFM } from '@lezer/markdown';
 import { tags as t } from '@lezer/highlight';
 import { analyze, notationDiagnostics, complete, editorSchema } from '../markdoc-language/index.js';
 import { markdocTags } from './syntax.js';
+import { markdocHover, markdocPalette, renderDocs } from './docs-ui.js';
 
 export { markdocTags } from './syntax.js';
+export { openInsertPalette, renderDocs, markdocHover, markdocPalette } from './docs-ui.js';
 
 // Markdown + GFM + Markdoc tags straight from @lezer/markdown. @codemirror/lang-markdown
 // would also pull in HTML/CSS/JavaScript highlighters for embedded code.
@@ -40,7 +42,7 @@ export function markdocCompletionSource(schema) {
   return context => {
     const result = complete(context.state.doc.toString(), context.pos, schema);
     if (!result) return null;
-    return { from: result.from, to: result.to, options: result.options.map(o => ({ label: o.label, type: KIND[o.kind] ?? 'text', detail: o.detail, ...(o.apply ? { apply: o.apply } : {}) })) };
+    return { from: result.from, to: result.to, options: result.options.map(o => ({ label: o.label, type: KIND[o.kind] ?? 'text', detail: o.detail, ...(o.apply ? { apply: o.apply } : {}), ...(o.info ? { info: () => renderDocs(o.info) } : {}) })) };
   };
 }
 
@@ -65,6 +67,8 @@ export function markdocRagbaz({ schema = editorSchema(), notations = true, lintD
     field,
     linter(markdocLintSource(schema, field, { notations }), { delay: lintDelay }),
     autocompletion({ override: [markdocCompletionSource(schema)] }),
+    markdocHover(schema),
+    markdocPalette(schema),
     foldService.of((state, lineStart, lineEnd) => {
       const fold = state.field(field).folds.find(f => f.from >= lineStart && f.from <= lineEnd);
       return fold && fold.to > fold.from ? { from: fold.from, to: fold.to } : null;

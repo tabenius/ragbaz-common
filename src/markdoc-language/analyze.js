@@ -4,7 +4,7 @@
 // and async because plugins load lazily.
 import Markdoc from '@markdoc/markdoc';
 import { TOKENIZER_DEFAULTS } from '../content/markdoc.js';
-import { checkDiagnostics } from '../content/notation/index.js';
+import { analyzeNotation, createNotationRegistry, renderNotationFence } from '../content/notation/index.js';
 import { lineIndex, lineRange } from './positions.js';
 import { markdocConfig } from './schema.js';
 
@@ -57,25 +57,33 @@ export function analyze(source, schema) {
 }
 
 /**
- * Validate notation blocks with their (lazily loaded) plugins. Plugin
- * diagnostics carry domain locations (e.g. a chess ply), so they are attached
- * to the whole block, with the location kept for display.
+ * Validate notation blocks through the notation registry (the renderer's own
+ * path: `@attribute` header lines, budgets, semantic models), loading only the
+ * plugins this document uses. Plugin diagnostics carry domain locations (for
+ * example a chess ply), so they are attached to the whole block. Plugins with a
+ * semantic model also contribute their `describe()` summary as an info note.
  */
-export async function notationDiagnostics(analysis, schema, { load = id => schema.notations.find(n => n.id === id)?.load() } = {}) {
+export async function notationDiagnostics(analysis, schema, { registry = createNotationRegistry({ enabled: schema.notations.map(n => n.id) }) } = {}) {
+  const fences = analysis.fences.filter(fence => fence.plugin);
+  if (!fences.length) return [];
+  let resolved;
+  try { resolved = await registry.resolve({ formats: [...new Set(fences.map(fence => fence.language))] }); }
+  catch { return fences.map(fence => ({ from: fence.from, to: fence.to, severity: 'warning', code: 'notation.unavailable', message: `The ${fence.plugin} notation could not be loaded.`, source: fence.plugin })); }
   const out = [];
-  for (const fence of analysis.fences) {
-    if (!fence.plugin) continue;
-    let plugin;
-    try { const module = await load(fence.plugin); plugin = module?.default ?? module?.plugin ?? module; }
-    catch { out.push({ from: fence.from, to: fence.to, severity: 'warning', code: 'notation.unavailable', message: `The ${fence.plugin} notation could not be loaded.`, source: fence.plugin }); continue; }
-    if (typeof plugin?.parse !== 'function' || typeof plugin?.validate !== 'function') continue;
+  for (const fence of fences) {
+    const plugin = resolved.fence(fence.language);
+    const at = { from: fence.from, to: fence.to, source: fence.plugin };
+    const source = fence.content.replace(/\n$/, '');
     try {
-      const model = plugin.parse(fence.language, fence.content, fence.attributes);
-      for (const d of checkDiagnostics(plugin.validate(model))) {
-        out.push({ from: fence.from, to: fence.to, severity: d.severity, code: d.code, message: d.message, source: fence.plugin, ...(d.location ? { location: d.location } : {}) });
+      if (plugin.model) {
+        const result = analyzeNotation(plugin, fence.language, source);
+        for (const d of result.diagnostics) out.push({ ...at, severity: d.severity, code: d.code, message: d.message, ...(d.location ? { location: d.location } : {}) });
+        if (result.description?.summary) out.push({ ...at, severity: 'info', code: `${fence.plugin}.summary`, message: [result.description.title, result.description.summary].filter(Boolean).join(': ') });
+      } else {
+        renderNotationFence(plugin, fence.language, source, { diagnose: message => out.push({ ...at, severity: 'warning', code: `${fence.plugin}.warning`, message: String(message).slice(0, 300) }) });
       }
     } catch (error) {
-      out.push({ from: fence.from, to: fence.to, severity: 'error', code: `${fence.plugin}.refused`, message: String(error?.message ?? error).slice(0, 300), source: fence.plugin });
+      out.push({ ...at, severity: 'error', code: `${fence.plugin}.refused`, message: String(error?.message ?? error).slice(0, 300) });
     }
   }
   return out;
