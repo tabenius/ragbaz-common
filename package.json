@@ -7,6 +7,9 @@
   "files": [
     "src",
     "scripts",
+    "schemas",
+    "demo",
+    "!demo/node_modules",
     "schema.sql",
     "README.md",
     "PROVENANCE.md"
@@ -71,7 +74,7 @@
     "test:widgets": "tsx --test tests/widgets.test.tsx",
     "test:widgets:browser": "node --test tests/widgets-browser.test.mjs",
     "demo": "npm --prefix demo run dev",
-    "demo:build": "tsc --noEmit -p tsconfig.demo.json && npm --prefix demo run build",
+    "demo:build": "tsc --noEmit -p tsconfig.demo.json && npm ci --prefix demo && npm --prefix demo run build",
     "llms-txt": "node scripts/build-llms-txt.mjs",
     "prefix-migration": "node scripts/prefix-migration.mjs",
     "markdoc-ragbaz": "node scripts/build-markdoc-ragbaz.mjs",

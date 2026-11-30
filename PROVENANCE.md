@@ -182,6 +182,16 @@ rule, decide deliberately whether this package follows.
 
 ## Changelog
 
+### 2026-11-30 — P0 release-gate packaging and demo build
+
+Make `npm run demo:build` reproducible from a clean root `npm ci`: commit
+`demo/package-lock.json` pinning the already-declared Vite range, have the root
+script run `npm ci --prefix demo` before the unchanged typecheck and Vite build,
+and cover the command in CI. Add `schemas/` and `demo/` to the packed `files`
+list so all declared `exports` targets exist in `npm pack` output. No module
+behaviour, assertion or publication decision changed: `private` stays `true`,
+and registry publication remains an owner decision.
+
 ### 2026-11-29 — main integration of the notation semantic contract
 
 Merged `origin/rc-notation-semantics` (`51cdeb0`) into main after checking the
