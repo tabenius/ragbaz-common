@@ -7,6 +7,12 @@ gate.
 
 Read `AGENTS.md` first, then `PROVENANCE.md` for what was extracted from where.
 
+The repository is described in [`ragbaz.component.json`](ragbaz.component.json)
+as `ragbaz.common`. It owns the canonical component manifest schema and is
+referenced as a build dependency by consumers that vendor its generated package
+or schema snapshots. Repository/ref pins live in
+`www.ragbaz/catalog/components.lock.json`, never in dependency edges.
+
 ## Why this exists
 
 Fragment is an isolated draft under [`packages/fragment`](packages/fragment/README.md).

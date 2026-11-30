@@ -1,0 +1,41 @@
+{
+  "$schema": "https://ragbaz.cc/schemas/ragbaz.component.schema.json",
+  "schemaVersion": "0.2.0",
+  "identity": {
+    "id": "ragbaz.common",
+    "name": "Ragbaz Common",
+    "version": "0.1.0",
+    "repository": "tabenius/ragbaz-common",
+    "owner": "ragbaz",
+    "lifecycle": "beta"
+  },
+  "capabilities": {
+    "provides": [
+      {
+        "id": "lib.worker-primitives",
+        "label": "Shared Worker identity and request primitives",
+        "version": "0.1.0",
+        "supportTier": "beta",
+        "description": "Dependency-light identity, session, HTTP-bound, WebAuthn, email-code and abuse-gate primitives for RAGBAZ Workers."
+      },
+      {
+        "id": "schema.component-manifest",
+        "label": "Canonical RAGBAZ component manifest schema",
+        "version": "0.2.0",
+        "supportTier": "beta",
+        "description": "Owns ragbaz.component.schema.json, the component dependency contract and the evidence-inspector presentation contract."
+      },
+      {
+        "id": "content.render",
+        "label": "Shared content and widget rendering",
+        "version": "0.1.0",
+        "supportTier": "beta",
+        "description": "Markdoc, notation, visualization and widget primitives consumed by RAGBAZ sites and operator surfaces."
+      }
+    ]
+  },
+  "dependencies": [],
+  "docs": {
+    "readme": "README.md"
+  }
+}
