@@ -39,13 +39,20 @@ export function createLazyNotationHost({ adapters = NOTATION_ADAPTERS } = {}) {
       const turn = ++generation;
       const targets = notationTargets(root, adapters).filter((t) => !mounted.has(t.marker));
       if (!targets.length) return 0;
-      const loaded = await Promise.all(targets.map((t) => load(t.format)));
+      const loaded = await Promise.allSettled(targets.map((t) => load(t.format)));
       if (turn !== generation || !root?.isConnected) return 0;
+      let count = 0;
       targets.forEach((t, i) => {
-        try { mounted.set(t.marker, loaded[i].mount(t.marker, { format: t.format, source: t.source }) || (() => {})); }
-        catch (error) { t.marker.textContent = `Interactive ${t.format} unavailable: ${error.message}`; }
+        if (root.contains && !root.contains(t.marker)) return;
+        try {
+          if (loaded[i].status === 'rejected') throw loaded[i].reason;
+          mounted.set(t.marker, loaded[i].value.mount(t.marker, { format: t.format, source: t.source }) || (() => {}));
+          count++;
+        } catch {
+          t.marker.textContent = `Interactive ${t.format} unavailable; static reading remains available.`;
+        }
       });
-      return targets.length;
+      return count;
     },
     async dispose(root) {
       ++generation;
