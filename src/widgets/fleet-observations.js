@@ -73,6 +73,26 @@ export function projectFleetDocument(d){
   if(names.some(k=>typeof d.capabilities[k]!=='boolean'))reject();
   return row('forge',d.id,'configured',[['Dialect',d.dialect],...names.map(k=>[k,d.capabilities[k]?'supported':'unsupported']),['Authority','not established']]);
  }
+ case undefined: {
+  // Akka's exact unsigned in-toto/SLSA build or act observation, not arbitrary SLSA.
+  if(d._type!=='https://in-toto.io/Statement/v1'||d.predicateType!=='https://slsa.dev/provenance/v1'||!Array.isArray(d.subject)||d.subject.length>10000)reject();
+  const b=d.predicate?.buildDefinition,r=d.predicate?.runDetails;
+  if(!plain(b)||!plain(r)||!['https://ragbaz.cc/akka/build/v1','https://ragbaz.cc/akka/ci/v1'].includes(b.buildType))reject();
+  const target=b.internalParameters?.target;
+  if(!['core','desktop','docs','android','full','runner'].includes(target)||r.builder?.id!=='https://ragbaz.cc/akka/'+target)reject();
+  if(!time(r.metadata?.startedOn)||!time(r.metadata?.finishedOn)||Date.parse(r.metadata.finishedOn)<Date.parse(r.metadata.startedOn))reject();
+  const names=new Set();
+  for(const s of d.subject){if(!plain(s)||!key(s.name)||names.has(s.name)||typeof s.digest?.sha256!=='string'||!HEX.test(s.digest.sha256))reject();names.add(s.name);}
+  if(!Array.isArray(r.byproducts)||r.byproducts.length>64)reject();
+  const outcomes=r.byproducts.filter(x=>x?.name==='outcome');
+  if(outcomes.length!==1||typeof outcomes[0].content!=='string'||!/^success$|^failure(?: \\(act exit -?\\d+\\))?$/.test(outcomes[0].content))reject();
+  if(!Array.isArray(b.resolvedDependencies)||b.resolvedDependencies.length>256)reject();
+  const dep=b.resolvedDependencies.filter(x=>x?.uri==='oci://ragbaz-akka:'+target);
+  if(dep.length>1||dep.some(x=>typeof x.digest?.sha256!=='string'||!HEX.test(x.digest.sha256)))reject();
+  return row('akka',target+' · '+b.buildType.split('/').at(-2),outcomes[0].content==='success'?'reported success':'reported failure',[
+   ['Started UTC',r.metadata.startedOn],['Finished UTC',r.metadata.finishedOn],['Declared outputs',String(names.size)],
+   ['Builder image',dep.length?'sha256:'+dep[0].digest.sha256:'not reported'],['Signature','not verified'],['Output integrity','not independently checked']]);
+ }
  default: reject();
  }
 }
