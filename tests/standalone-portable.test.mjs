@@ -20,12 +20,14 @@ const fixture = '# Portable fixture\n\nExact **åäö** words.\n\n| A | B |\n|--
 // 1762f2f (merged #30), non-script bytes identical, runtime grew by the hook only.
 // Re-frozen for the opt-in lab marker; separate baseline CI compares non-script
 // output and authored source against the exact preceding main commit.
+// Candidate fingerprints from CI 46711705073 after the engine split.
+// A separate CI step must establish non-script equivalence to f6c8f39.
 const expected = {
-  'markdoc-ragbaz-sci-tufte': '682a2a75dec73851582349bf7b9d0739bfdde7b9a806f7cda17d113944cfc162',
-  heartfulness: 'fd78be3a1a7716a2ddb8d5431f31792861c6a2554e360adc513a5b2a900f6d1b',
-  'aether-prima-materia': 'a3d51ab55f3721b619274198904a3fa11aaeb074621c645f8faa1fba6a192d92',
-  'aether-sun-and-moon': '5db24d7bcf25b2f3265c5156846f3a7a7e0f7c6fe8ea68715d7344d2677af7b6',
-  'aether-blackening': '11021c5a6a0a5ca2151c06b965c081de9a31d67a961bfff30730c75417482aa9',
+  'markdoc-ragbaz-sci-tufte': '03267460b86973d64fb1bf80188e43c8d6379eccf42a3a9d09664b76cda16ae2',
+  heartfulness: '7a074f6f25885b0c199a53c084df671ad9809f5a1cb45509afeefe11d884f133',
+  'aether-prima-materia': '926260fe01a2a80796b8e8446d649ef2e3b6b70d17a14e779e1371ccae443be5',
+  'aether-sun-and-moon': 'caa18621508ea02289894ee50043558dd9a54437f98066399921609feba831da',
+  'aether-blackening': '63090c7b75e7a9b21f9c9767f58548a2c4b7fc6bc814b19671ffdaf2e2163443',
 };
 const base = JSON.parse(await readFile(new URL('../demo/markdoc-ragbaz/registry.json', import.meta.url), 'utf8'));
 
