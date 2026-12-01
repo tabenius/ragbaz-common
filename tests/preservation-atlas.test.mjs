@@ -50,9 +50,10 @@ test('real browser: eight labs, narrow layout, reactive change and offline reloa
   await page.goto('http://127.0.0.1:'+server.address().port+'/preservation/');
   await page.waitForFunction(()=>document.querySelectorAll('[data-ready=true]').length===8);
   await page.getByLabel('Shared deduplication domain').uncheck();
-  await page.getByLabel('Actual interruption').fill('0');
+  const interruption=page.locator('[data-lab=evacuation] label').filter({hasText:'Actual interruption'}).locator('input[type=range]');
+  await interruption.press('Home');
   assert.match(await page.locator('[data-lab=evacuation]').innerText(),/0 \/ [1-9]/);
-  await page.getByLabel('Actual interruption').fill('180');
+  await interruption.press('End');
   assert.match(await page.locator('[data-lab=cas]').innerText(),/Separate security domains/);
   await page.getByLabel('Alter second observation').check();await page.getByLabel('Recompute entire chain').check();
   await page.waitForFunction(()=>document.querySelector('[data-lab=forensics]').innerText.includes('Mismatch'));
