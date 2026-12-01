@@ -5,11 +5,12 @@
  * documents cannot name a module or URL — only a fence language the renderer
  * already validated against the host's registry.
  */
+const subtitles = () => import('./notation-adapters/subtitles.js');
 export const NOTATION_ADAPTERS = Object.freeze({
   drums: () => import('./notation-adapters/drums.js'),
-  srt: () => import('./notation-adapters/subtitles.js'),
-  vtt: () => import('./notation-adapters/subtitles.js'),
-  subtitles: () => import('./notation-adapters/subtitles.js'),
+  srt: subtitles,
+  vtt: subtitles,
+  subtitles: subtitles,
 });
 
 export function notationTargets(root, adapters = NOTATION_ADAPTERS) {
@@ -57,7 +58,7 @@ export function createLazyNotationHost({ adapters = NOTATION_ADAPTERS } = {}) {
     async dispose(root) {
       ++generation;
       for (const [marker, dispose] of mounted) {
-        if (!root || root.contains?.(marker)) { try { dispose(); } finally { mounted.delete(marker); } }
+        if (!root || root.contains?.(marker)) { try { dispose(); } catch { /* release remaining independent adapters */ } finally { mounted.delete(marker); } }
       }
     },
     loadedCount: () => modules.size,

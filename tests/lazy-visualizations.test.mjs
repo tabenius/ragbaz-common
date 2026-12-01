@@ -64,3 +64,12 @@ test('split host resolves only requested installed engines and shares geometry l
   assert.deepEqual(counts,{chart:1,graph:0,geometry:1});
   await host.dispose();
 });
+
+test('public rendering entrypoints resolve without loading optional engines',async()=>{
+  const visual = await import('@ragbaz/common/rendering/lazy-visualizations');
+  const notation = await import('@ragbaz/common/rendering/lazy-notations');
+  assert.equal(typeof visual.createLazyVisualizationHost,'function');
+  assert.equal(typeof notation.createLazyNotationHost,'function');
+  assert.equal(notation.NOTATION_ADAPTERS.srt,notation.NOTATION_ADAPTERS.vtt);
+  assert.equal(notation.NOTATION_ADAPTERS.vtt,notation.NOTATION_ADAPTERS.subtitles);
+});
