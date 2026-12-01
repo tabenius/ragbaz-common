@@ -18,6 +18,12 @@ jobs:
       - run: npm ci
       - name: Require browser coverage
         run: google-chrome --version
+      - name: Compare standalone static output to pre-split renderer
+        run: |
+          git fetch origin f6c8f396187c4d068e2c4931963224276e3bf029
+          git worktree add --detach "$RUNNER_TEMP/pre-split-renderer" f6c8f396187c4d068e2c4931963224276e3bf029
+          npm ci --prefix "$RUNNER_TEMP/pre-split-renderer"
+          node scripts/compare-preservation-renderers.mjs "$RUNNER_TEMP/pre-split-renderer"
       - run: npm test
       - name: Demo build
         run: npm run demo:build

@@ -1,7 +1,11 @@
-/** Opt-in lazy visualization host for ESM applications.
- * Production standalone renderer retains its frozen single-file bundle.
- * No document-provided module URLs or remote dependency loader is permitted.
- */
+import { createVisualizationLifecycle, unavailable } from './visualization-lifecycle.js';
+const geometry = () => import('./visualization-geometry.js');
+export const VISUALIZATION_LOADERS = Object.freeze({
+  chartjs: () => import('./visualization-chart.js'),
+  cytoscape: () => import('./visualization-graph.js'),
+  'three-scene': geometry,
+  'cad-model': geometry,
+});
 const VALID = new Set(['chartjs','cytoscape','three-scene','cad-model']);
 export function visualizationFormats(root) {
   if (!root?.querySelectorAll) return [];
@@ -11,7 +15,8 @@ export function visualizationFormats(root) {
   }
   return [...found];
 }
-export function createLazyVisualizationHost({load = () => import('./visualization-adapters.js')} = {}) {
+
+function legacyHost(load) {
   let modulePromise;
   let generation = 0;
   const resolveModule = () => modulePromise ||= Promise.resolve().then(load).catch(error => { modulePromise = undefined; throw error; });
@@ -35,5 +40,38 @@ export function createLazyVisualizationHost({load = () => import('./visualizatio
       const adapter = await resolveModule();
       adapter.configureGeometryAdapter(THREE, OrbitControls);
     },
+  };
+}
+
+export function createLazyVisualizationHost({ load, loaders = VISUALIZATION_LOADERS } = {}) {
+  // Retain the injected whole-module API for existing hosts.
+  if (load) return legacyHost(load);
+  const lifecycle = createVisualizationLifecycle();
+  const modules = new Map();
+  let generation = 0, libraries;
+  function resolve(loader) {
+    if (!modules.has(loader)) modules.set(loader, Promise.resolve().then(loader).catch(error => { modules.delete(loader); throw error; }));
+    return modules.get(loader);
+  }
+  return {
+    async mount(root) {
+      const turn = ++generation;
+      const figures = [...(root?.querySelectorAll('figure.visualization') || [])];
+      const targets = figures.map(figure => ({figure, format: figure.querySelector(':scope > template[data-visualization="spec"]')?.dataset.format}))
+        .filter(({figure, format}) => !figure.dataset.adapter && Object.hasOwn(loaders, format));
+      let count = 0;
+      await Promise.all(targets.map(async ({figure, format}) => {
+        let adapter;
+        try { adapter = await resolve(loaders[format]); }
+        catch {
+          if (turn === generation && root.isConnected && root.contains(figure)) unavailable(figure, format);
+          return;
+        }
+        if (turn === generation && root.isConnected && root.contains(figure) && lifecycle.mount(figure, adapter, libraries)) count++;
+      }));
+      return count > 0;
+    },
+    async dispose(root) { ++generation; lifecycle.dispose(root); },
+    async configureGeometry(THREE, OrbitControls) { libraries = THREE && OrbitControls ? { THREE, OrbitControls } : undefined; },
   };
 }
