@@ -285,3 +285,20 @@ test('per-block provenance records identities, outcome and a source digest, neve
   assert.doesNotMatch(JSON.stringify(r.notationBlocks), /SECRETFORMULA|Morphy|Ke3/, 'records carry no source text');
   assert.deepEqual(r.notationPlugins.find((p) => p.id === 'drums').capabilities, [{ capability: 'interaction', level: 'degrade', scope: 'screen', reason: 'Playback needs a click and Web Audio.', fallback: 'The step grid is the complete reading.' }]);
 });
+
+ test('failed notation import is isolated, redacted, and retryable', async () => {
+  let attempts = 0;
+  const adapter = { mount: () => () => {} };
+  const host = createLazyNotationHost({ adapters: {
+    drums: async () => { if (++attempts === 1) throw Error('private loader detail'); return adapter; },
+    srt: async () => adapter,
+  } });
+  const a = marker('drums', 'x'); const b = marker('srt', 'y');
+  const page = root([a, b]);
+  assert.equal(await host.mount(page), 1);
+  assert.match(a.textContent, /static reading/);
+  assert.doesNotMatch(a.textContent, /private loader detail/);
+  assert.equal(await host.mount(page), 1);
+  assert.equal(attempts, 2);
+  await host.dispose(page);
+});
