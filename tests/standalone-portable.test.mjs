@@ -18,12 +18,14 @@ const fixture = '# Portable fixture\n\nExact **åäö** words.\n\n| A | B |\n|--
 // hook (review fixes included) and carries no notation plugin code.
 // Re-frozen again for per-block notation provenance: same comparison against
 // 1762f2f (merged #30), non-script bytes identical, runtime grew by the hook only.
+// Re-frozen for the opt-in lab marker; separate baseline CI compares non-script
+// output and authored source against the exact preceding main commit.
 const expected = {
-  'markdoc-ragbaz-sci-tufte': '42c88b35b15f6275af9c48e14ae3ccb6cec9ab17f8115cd39e3eb28f97bf5dab',
-  heartfulness: '0c92a389a2835c9c4e10b3228380c8fa558a70aebacb34c8042fb87cff58b7b5',
-  'aether-prima-materia': '324d2165d9e3841a418dd4b7854d86585d410d6a0765741672a70972396601ed',
-  'aether-sun-and-moon': '6c5e75017dd8503181334c4482ba07b116fc1e9b1ba3a23fec34407fee540180',
-  'aether-blackening': '9220de0455ee790909017e9a8ea5714a08a3df5a520818d5dd2082f18595838f',
+  'markdoc-ragbaz-sci-tufte': '682a2a75dec73851582349bf7b9d0739bfdde7b9a806f7cda17d113944cfc162',
+  heartfulness: 'fd78be3a1a7716a2ddb8d5431f31792861c6a2554e360adc513a5b2a900f6d1b',
+  'aether-prima-materia': 'a3d51ab55f3721b619274198904a3fa11aaeb074621c645f8faa1fba6a192d92',
+  'aether-sun-and-moon': '5db24d7bcf25b2f3265c5156846f3a7a7e0f7c6fe8ea68715d7344d2677af7b6',
+  'aether-blackening': '11021c5a6a0a5ca2151c06b965c081de9a31d67a961bfff30730c75417482aa9',
 };
 const base = JSON.parse(await readFile(new URL('../demo/markdoc-ragbaz/registry.json', import.meta.url), 'utf8'));
 

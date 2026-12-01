@@ -13,6 +13,7 @@ export const BUILTIN_REGISTRY = Object.freeze({
   dialects: {
     paper: descriptor({ callout: { element: 'aside', attrs: ['kind', 'title'] }, aside: { element: 'aside', attrs: ['title'] }, source: { element: 'span', attrs: ['ref'], selfClosing: true }, figure: { element: 'figure', attrs: ['title'] } }),
     plan: descriptor({ example: { element: 'section', attrs: ['title'] }, milestone: { element: 'section', attrs: ['title', 'status'] }, decision: { element: 'section', attrs: ['title', 'status'] } }),
+    labs: descriptor({ lab: { element: 'section', attrs: ['title', 'ref'] } }),
     models: descriptor({ model: { element: 'section', attrs: ['ref'], selfClosing: true }, view: { element: 'section', attrs: ['ref'], selfClosing: true } }),
   },
   themes: { paper: { version: '1', tokens: {} } },
@@ -617,6 +618,10 @@ export async function renderDocument(source, options = {}) {
         const a = node.attributes;
         if (a.kind && !['warning', 'note', 'info', 'proposal', 'observed', 'verified'].includes(a.kind)) return refuse(node, 'Unsupported callout kind');
         if (a.status && !['proposal', 'observed', 'verified'].includes(a.status)) return refuse(node, 'Unsupported status');
+        if (name === 'lab') {
+          if (!/^[a-z][a-z0-9-]{0,63}$/.test(a.ref || '') || !Array.isArray(options.labs) || !options.labs.includes(a.ref)) return refuse(node, 'Uninstalled interactive lab: ' + (a.ref || 'missing ref'));
+          return new Markdoc.Tag('section', { class: 'semantic lab', 'data-lab': a.ref }, [new Markdoc.Tag('strong', { class: 'block-label' }, [a.title || a.ref]), ...node.transformChildren(config)]);
+        }
         if (name === 'source') {
           const entry = manifest.sources.find(s => s.id === a.ref);
           if (!entry) return refuse(node, `Unknown source: ${a.ref}`);
@@ -714,6 +719,10 @@ export async function renderDocument(source, options = {}) {
       else diagnostics.push('Unsafe or relative link made inert');
     }
     if (typeof a.class === 'string' && /^[a-z -]{1,150}$/.test(a.class)) attrs += ` class="${a.class}"`;
+    if (name === 'section' && a['data-lab'] !== undefined) {
+      if (!/^[a-z][a-z0-9-]{0,63}$/.test(a['data-lab']) || !options.labs?.includes(a['data-lab'])) { diagnostics.push('Unsafe lab marker refused'); return '<span class="refusal">Unsupported lab</span>'; }
+      attrs += ` data-lab="${a['data-lab']}"`;
+    }
     if (typeof a['data-source'] === 'string') attrs += ` data-source="${escapeHTML(a['data-source'])}" tabindex="0" role="button" aria-label="Inspect source ${escapeHTML(a['data-source'])}"`;
     if (name === 'div' && /^viz-\d+$/.test(a['data-visualization'] || '')) {
       attrs += ` data-visualization="${a['data-visualization']}" role="img" aria-label="${escapeHTML(a['aria-label'])}"`;
