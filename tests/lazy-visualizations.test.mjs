@@ -47,3 +47,20 @@ test('failed visualization import does not poison retry or disposal', async()=>{
   assert.equal(await host.mount(page),true);
   assert.equal(attempts,2);
 });
+
+test('split host resolves only requested installed engines and shares geometry loader', async()=>{
+  const counts={chart:0,graph:0,geometry:0};
+  const loader=key=>async()=>{counts[key]++;return {mount(){throw Error('not reached for missing host');}};};
+  const geometry=loader('geometry');
+  const host=createLazyVisualizationHost({loaders:{chartjs:loader('chart'),cytoscape:loader('graph'),'three-scene':geometry,'cad-model':geometry}});
+  const page=formats=>{
+    const figures=formats.map(format=>({dataset:{},querySelector(selector){return selector.includes('template')?{dataset:{format}}:null;}}));
+    return {isConnected:true,contains:f=>figures.includes(f),querySelectorAll:()=>figures};
+  };
+  await host.mount(page([]));
+  await host.mount(page(['chartjs','chartjs','unknown']));
+  assert.deepEqual(counts,{chart:1,graph:0,geometry:0});
+  await host.mount(page(['cad-model','three-scene']));
+  assert.deepEqual(counts,{chart:1,graph:0,geometry:1});
+  await host.dispose();
+});
