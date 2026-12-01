@@ -43,14 +43,16 @@ function copies(host){
  toggle(controls,'Local site unavailable',site,v=>{site=v;draw();});toggle(controls,'Cloud account unavailable',cloud,v=>{cloud=v;draw();});toggle(controls,'Recovery key inaccessible',key,v=>{key=v;draw();});draw();
 }
 function evacuate(host){
- const {controls,out}=setup(host);let mode='lifeboat',seconds=30,rate=4,capacity=350;
- const draw=()=>{out.replaceChildren();const r=evacuation({mode,seconds,rate,capacity});const g=grid(out);card(g,'Usable units',r.steps.length,'Complete dependency closure','success');card(g,'Payload',r.bytes.toFixed(1)+' MB','Of '+capacity+' MB');card(g,'Estimated time',r.elapsed.toFixed(1)+' s','Of '+seconds+' s');
+ const {controls,out}=setup(host);let mode='lifeboat',seconds=60,interruption=30,rate=4,capacity=350;
+ const draw=()=>{out.replaceChildren();const r=evacuation({mode,seconds,rate,capacity});const completed=r.steps.filter(u=>u.end<=interruption);const g=grid(out);card(g,'Surviving units',completed.length+' / '+r.steps.length,'Verified completion assumed','success');card(g,'Surviving payload',completed.reduce((n,u)=>n+u.mb,0).toFixed(1)+' MB','Of '+r.bytes.toFixed(1)+' MB planned');card(g,'Estimated plan',r.elapsed.toFixed(1)+' s','Interrupted at '+interruption+' s');
  const chart=plot(320,Math.max(58,r.steps.length*30+26),'Estimated complete units in order, within the selected interruption horizon');
  chart.append(svg('line',{x1:130,y1:5,x2:130,y2:Math.max(25,r.steps.length*30),class:'connection'}));
- r.steps.forEach((u,i)=>{const y=i*30+8;chart.append(svg('text',{x:4,y:y+13,class:'plot-label small-label'},u.label),svg('rect',{x:130+175*u.start/seconds,y,width:Math.max(2,175*(u.end-u.start)/seconds),height:17,rx:3,fill:u.tier>=3?'#80c9d8':u.tier>=2?'#a7c398':'#eab77e'}));});
+ r.steps.forEach((u,i)=>{const y=i*30+8;chart.append(svg('text',{x:4,y:y+13,class:'plot-label small-label'},u.label),svg('rect',{x:130+175*u.start/seconds,y,width:Math.max(2,175*(u.end-u.start)/seconds),height:17,rx:3,fill:u.end>interruption?'#334952':u.tier>=3?'#80c9d8':u.tier>=2?'#a7c398':'#eab77e'}));});
+ const cut=130+175*Math.min(interruption,seconds)/seconds;chart.append(svg('line',{x1:cut,y1:1,x2:cut,y2:Math.max(25,r.steps.length*30+3),class:'interruption'}));
  chart.append(svg('text',{x:130,y:r.steps.length*30+22,class:'plot-label'},'0 s'),svg('text',{x:305,y:r.steps.length*30+22,class:'plot-label','text-anchor':'end'},seconds+' s'));out.append(chart);
- box(out,'h4','Deferred, not lost','eyebrow');const list=box(out,'ul',undefined,'chips');for(const u of r.deferred)box(list,'li',u.label);if(!r.deferred.length)box(list,'li','All selected');line(out,'Illustrative greedy closure ranking, not the production planner. Try reducing the horizon or storage. High-tier material is favored; continuity increases value of costly derivatives within a tier.');};
- select(controls,'Evacuation mode',[['lifeboat','Lifeboat'],['balanced','Balanced'],['continuity','Continuity']],mode,v=>{mode=v;draw();});range(controls,'Opportunity horizon',1,180,1,seconds,v=>v+' s',v=>{seconds=v;draw();});range(controls,'Sustained bandwidth',.5,20,.5,rate,v=>v+' MB/s',v=>{rate=v;draw();});range(controls,'Available storage',10,600,10,capacity,v=>v+' MB',v=>{capacity=v;draw();});draw();
+ const summary=box(out,'ol',undefined,'schedule');for(const u of r.steps)box(summary,'li',u.label+' · '+u.end.toFixed(1)+' s · '+(u.end<=interruption?'complete':'not completed'));
+ box(out,'h4','Deferred, not lost','eyebrow');const list=box(out,'ul',undefined,'chips');for(const u of r.deferred)box(list,'li',u.label);if(!r.deferred.length)box(list,'li','All selected');line(out,'Illustrative greedy closure ranking, not the production planner. The dashed marker is the actual interruption; muted bars were planned but not completed. High-tier material is favored; continuity increases value of costly derivatives within a tier.');};
+ select(controls,'Evacuation mode',[['lifeboat','Lifeboat'],['balanced','Balanced'],['continuity','Continuity']],mode,v=>{mode=v;draw();});range(controls,'Planning opportunity',1,180,1,seconds,v=>v+' s',v=>{seconds=v;draw();});range(controls,'Actual interruption',0,180,1,interruption,v=>v+' s',v=>{interruption=v;draw();});range(controls,'Sustained bandwidth',.5,20,.5,rate,v=>v+' MB/s',v=>{rate=v;draw();});range(controls,'Available storage',10,600,10,capacity,v=>v+' MB',v=>{capacity=v;draw();});draw();
 }
 function streaming(host){
  const {controls,out}=setup(host);let frame=5,arrived=3;
@@ -59,7 +61,7 @@ function streaming(host){
  for(let i=0;i<24;i++){p.append(svg('rect',{x:4+i*13,y:16,width:11,height:24,rx:1,fill:i<r.prefix?'#80c9d8':i<r.delivered?'#eab77e':'#334952'}));}
  for(let i=0;i<4;i++){p.append(svg('rect',{x:4+i*78,y:12,width:76,height:32,rx:2,class:'outline'}),svg('text',{x:41+i*78,y:9,class:'plot-label','text-anchor':'middle'},'Chunk '+(i+1)));}
  r.frames.forEach((f,i)=>{p.append(svg('rect',{x:4+13*f.start,y:64,width:13*(f.end-f.start)-2,height:25,rx:3,class:i<arrived?'stored':'lost'}));if(f.end-f.start>1)p.append(svg('text',{x:4+13*(f.start+f.end)/2,y:80,class:'plot-label','text-anchor':'middle'},String(i+1)));});out.append(p);line(out,'Upper row: logical chunk boundaries. Lower row: transport frames. Only complete verified logical chunks count toward this recovery prefix.');};
- range(controls,'Illustrative frame bytes',1,12,1,frame,v=>String(v),v=>{frame=v;draw();});range(controls,'Frames received before interruption',0,24,1,arrived,v=>String(v),v=>{arrived=v;draw();});draw();
+ range(controls,'Illustrative frame bytes',1,12,1,frame,v=>String(v),v=>{frame=v;const max=Math.ceil(24/frame);arrived=Math.min(arrived,max);arrival.max=max;arrival.value=arrived;arrival.dispatchEvent(new Event('input'));});const arrival=range(controls,'Frames received before interruption',0,Math.ceil(24/frame),1,arrived,v=>String(v),v=>{arrived=v;draw();});draw();
 }
 function forensics(host){
  const {controls,out}=setup(host);let altered=false,rehash=false,anchored=true,epoch=0;

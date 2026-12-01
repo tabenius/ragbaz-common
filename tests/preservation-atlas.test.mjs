@@ -50,6 +50,9 @@ test('real browser: eight labs, narrow layout, reactive change and offline reloa
   await page.goto('http://127.0.0.1:'+server.address().port+'/preservation/');
   await page.waitForFunction(()=>document.querySelectorAll('[data-ready=true]').length===8);
   await page.getByLabel('Shared deduplication domain').uncheck();
+  await page.getByLabel('Actual interruption').fill('0');
+  assert.match(await page.locator('[data-lab=evacuation]').innerText(),/0 \/ [1-9]/);
+  await page.getByLabel('Actual interruption').fill('180');
   assert.match(await page.locator('[data-lab=cas]').innerText(),/Separate security domains/);
   await page.getByLabel('Alter second observation').check();await page.getByLabel('Recompute entire chain').check();
   await page.waitForFunction(()=>document.querySelector('[data-lab=forensics]').innerText.includes('Mismatch'));
@@ -57,5 +60,7 @@ test('real browser: eight labs, narrow layout, reactive change and offline reloa
   await page.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/preservation/sw.js'));
   await context.setOffline(true);await page.reload();await page.waitForFunction(()=>document.querySelectorAll('[data-ready=true]').length===8);
   assert.deepEqual(errors,[]);
+  await context.setOffline(false);await page.setViewportSize({width:1440,height:1000});await page.reload();await page.waitForFunction(()=>document.querySelectorAll('[data-ready=true]').length===8);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  }finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));await rm(root,{recursive:true,force:true});}
 });

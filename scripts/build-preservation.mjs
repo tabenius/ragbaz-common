@@ -1,4 +1,4 @@
-import {readFile,writeFile,mkdir,copyFile} from 'node:fs/promises';
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -15,15 +15,15 @@ export async function buildPreservation({output}){
  const result=await renderDocument(source,{labs:LAB_IDS});
  if(!result.clean)throw Error(result.diagnostics.join('; '));
  const nav=result.headings.filter(h=>h.level===2).map(h=>'<a href="#'+h.id+'">'+escapeHTML(h.text)+'</a>').join('');
- const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101c23"><meta name="description" content="Interactive field guide to storage, preservation, evacuation and evidence"><title>The Preservation Atlas · RAGBAZ</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon-192.png"><link rel="stylesheet" href="./atlas.css"><script type="module" src="./atlas.js"></script></head><body><a class="skip" href="#content">Skip to handbook</a><header class="top"><div class="brand"><span>☉</span> RAGBAZ / field guide 01</div><small id="offline-status" role="status">Preparing offline edition</small></header><div class="layout"><nav aria-label="Chapters"><strong>Contents · ↑ / ↓ or h / l</strong>'+nav+'</nav><main id="content"><div class="hero-index"><span>8 interactive labs</span><span>synthetic data</span><span>offline-first</span></div>'+result.html+'<footer>Open educational artifact · <a href="./atlas.md" download>Markdoc source</a> · <a href="./release.json">Build identities</a> · <a href="https://github.com/tabenius/ragbaz-common">RAGBAZ Common</a></footer></main></div></body></html>';
+ const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101c23"><meta name="description" content="Interactive field guide to storage, preservation, evacuation and evidence"><title>The Preservation Atlas · RAGBAZ</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon-192.png"><link rel="stylesheet" href="./atlas.css"><script type="module" src="./atlas.js"></script></head><body><a class="skip" href="#content">Skip to handbook</a><header class="top"><div class="brand"><span>☉</span> RAGBAZ / field guide 01</div><small id="offline-status" role="status">Preparing offline edition</small></header><div class="layout"><nav aria-label="Chapters"><strong>Contents · ← / → or h / l</strong>'+nav+'</nav><main id="content"><div class="hero-index"><span>8 interactive labs</span><span>synthetic data</span><span>offline-first</span></div>'+result.html+'<footer>Open educational artifact · <a href="./atlas.md" download>Markdoc source</a> · <a href="./release.json">Build identities</a> · <a href="https://github.com/tabenius/ragbaz-common">RAGBAZ Common</a></footer></main></div></body></html>';
  const manifest={id:'./',name:'The Preservation Atlas',short_name:'Preservation',start_url:'./',scope:'./',display:'standalone',background_color:'#101c23',theme_color:'#101c23',icons:[192,512].map(size=>({src:'./icon-'+size+'.png',sizes:size+'x'+size,type:'image/png',purpose:'any'}))};
  const files={'index.html':Buffer.from(html),'atlas.md':Buffer.from(source),'manifest.webmanifest':Buffer.from(JSON.stringify(manifest,null,2)+'\n'),'icon-192.png':icon(192),'icon-512.png':icon(512)};
  for(const [dest,src] of Object.entries({'atlas.css':'demo/preservation/atlas.css','atlas.js':'demo/preservation/atlas.js','models.js':'src/content/preservation-models.js','dom.js':'src/widgets/dom.js','keyboard.js':'src/widgets/keyboard-contract.js'}))files[dest]=await readFile(resolve(root,src));
  const hashes=Object.fromEntries(Object.entries(files).map(([name,bytes])=>[name,sha(bytes)]));
- const release=sha(JSON.stringify(hashes));
- files['release.json']=Buffer.from(JSON.stringify({schema:'ragbaz.educational-artifact/1',release,source_sha256:hashes['atlas.md'],files:hashes},null,2)+'\n');
- hashes['release.json']=sha(files['release.json']);
  const sw=await readFile(resolve(root,'demo/preservation/sw.js'),'utf8');
+ const release=sha(JSON.stringify({files:hashes,workerTemplate:sha(sw)}));
+ files['release.json']=Buffer.from(JSON.stringify({schema:'ragbaz.educational-artifact/1',release,source_sha256:hashes['atlas.md'],worker_template_sha256:sha(sw),files:hashes},null,2)+'\n');
+ hashes['release.json']=sha(files['release.json']);
  files['sw.js']=Buffer.from(sw.replace('/*RELEASE*/null',JSON.stringify(release)).replace('/*ASSETS*/{}',JSON.stringify(hashes)));
  for(const [name,bytes] of Object.entries(files))await writeFile(resolve(dir,name),bytes);
  return {directory:dir,release,files:Object.keys(files)};
