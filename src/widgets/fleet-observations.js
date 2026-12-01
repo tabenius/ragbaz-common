@@ -10,7 +10,7 @@ const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const text=(x,n=255)=>typeof x==='string'&&x.length>0&&x.length<=n&&!/[\x00-\x1f\x7f]/.test(x);
 const count=x=>Number.isSafeInteger(x)&&x>=0;
 const time=x=>text(x,40)&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(x)&&Number.isFinite(Date.parse(x));
-const repo=x=>plain(x)&&/^[a-z0-9][a-z0-9.-]{0,62}$/.test(x.forge)&&[x.owner,x.name].every(v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(v));
+const repo=x=>plain(x)&&typeof x.forge==='string'&&/^[a-z0-9][a-z0-9.-]{0,62}$/.test(x.forge)&&[x.owner,x.name].every(v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(v));
 const label=x=>x.forge+': '+x.owner+'/'+x.name;
 const reject=()=>{throw new TypeError('Invalid fleet observation');};
 const row=(kind,title,state,fields)=>({kind,title,state,fields});
