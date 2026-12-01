@@ -49,6 +49,7 @@
     "./widgets/dom": "./src/widgets/dom.js",
     "./widgets/fleet-observations": "./src/widgets/fleet-observations.js",
     "./widgets/fleet-widget": "./src/widgets/fleet-widget.js",
+    "./widgets/fleet-file-picker": "./src/widgets/fleet-file-picker.js",
     "./widgets/fleet-widget.css": "./src/widgets/fleet-widget.css",
     "./widgets/keyboard": "./src/widgets/keyboard-contract.js",
     "./widgets/tabs": "./src/widgets/tabs.js",
