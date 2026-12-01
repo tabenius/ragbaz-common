@@ -14,7 +14,7 @@ export function visualizationFormats(root) {
 export function createLazyVisualizationHost({load = () => import('./visualization-adapters.js')} = {}) {
   let modulePromise;
   let generation = 0;
-  const resolveModule = () => modulePromise ||= Promise.resolve().then(load);
+  const resolveModule = () => modulePromise ||= Promise.resolve().then(load).catch(error => { modulePromise = undefined; throw error; });
   return {
     async mount(root) {
       const turn = ++generation;
@@ -26,7 +26,10 @@ export function createLazyVisualizationHost({load = () => import('./visualizatio
     },
     async dispose(root) {
       ++generation;
-      if (modulePromise) (await modulePromise).disposeVisualizations(root);
+      if (modulePromise) {
+        const adapter = await modulePromise.catch(() => null);
+        adapter?.disposeVisualizations(root);
+      }
     },
     async configureGeometry(THREE, OrbitControls) {
       const adapter = await resolveModule();
