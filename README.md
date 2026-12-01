@@ -313,8 +313,11 @@ error, not simulated live success. The current Markdoc adapter is React-oriented
 registration with the shared static HTML Markdoc renderer is not yet implemented.
 Dash now adopts the lighter presentation primitives, not the full graph cards.
 
-Run `npm run demo` for the widget gallery (loopback-only Vite server).
-`npm run demo:build` generates `dist-demo/` for static hosting. The gallery
+Run `npm ci --prefix demo` before `npm run demo` for the widget gallery
+(loopback-only Vite server). `npm run demo:build` installs the pinned demo
+devDependencies from `demo/package-lock.json` before generating `dist-demo/`
+for static hosting. Packed exports include `schemas/` and `demo/`; registry
+publication remains an owner decision (`private` is unchanged). The gallery
 includes all eight cards (including a human oversight hold), a runtime/inheritance example, an evidence-to-handoff
 example, and a complete nested workflow using every widget type. Detail and
 aspect controls update all inherited views; a linear alternative accompanies
