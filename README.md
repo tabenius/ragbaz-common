@@ -464,3 +464,17 @@ PARTICULAR PURPOSE. See [`LICENSE`](LICENSE) for the full text.
 SPDX: `GPL-3.0-or-later`. Third-party components keep their own licenses; see
 `PROVENANCE.md` and `packages/fragment/THIRD_PARTY_NOTICES.md`. Documents
 rendered with the reader are not covered by this license.
+
+### Modular rendering hosts
+
+ESM consumers can import `@ragbaz/common/rendering/lazy-visualizations` and
+`@ragbaz/common/rendering/lazy-notations`. Mount only after rendering validated
+static content and dispose before replacing the subtree or ending its session.
+Use a distinct host instance per independently managed surface. The visualization
+host imports installed engines by recognized format; Chart.js, Cytoscape and
+Three.js are optional peer dependencies, supplied by the consuming build when
+needed. Bundlers must resolve the default dynamic imports at build time even
+when a given engine is not used at runtime. A host-specific loader registry
+is code/configuration, never a document-provided module URL. No interaction
+permission is implied by installing a package. The standalone single-file
+renderer remains a separate distribution profile.
