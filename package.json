@@ -66,7 +66,9 @@
     "./content/publication-review": "./src/content/publication-review.js",
     "./markdoc-language": "./src/markdoc-language/index.js",
     "./markdoc-codemirror": "./src/markdoc-codemirror/index.js",
-    "./content/preservation-models": "./src/content/preservation-models.js"
+    "./content/preservation-models": "./src/content/preservation-models.js",
+    "./rendering/lazy-visualizations": "./demo/markdoc-ragbaz/lazy-visualizations.js",
+    "./rendering/lazy-notations": "./demo/markdoc-ragbaz/lazy-notations.js"
   },
   "scripts": {
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
@@ -97,7 +99,10 @@
     "@lezer/markdown": "^1.8.2",
     "react": ">=18",
     "react-dom": ">=18",
-    "reactflow": ">=11"
+    "reactflow": ">=11",
+    "chart.js": "^4.6.1",
+    "cytoscape": "^3.34.4",
+    "three": "^0.180.0"
   },
   "peerDependenciesMeta": {
     "reactflow": {
@@ -122,6 +127,15 @@
       "optional": true
     },
     "@lezer/highlight": {
+      "optional": true
+    },
+    "chart.js": {
+      "optional": true
+    },
+    "cytoscape": {
+      "optional": true
+    },
+    "three": {
       "optional": true
     }
   },
