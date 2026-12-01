@@ -285,6 +285,24 @@ CodeMirror first; other editors reuse the same core.
 {% /decision %}
 ````
 
+## labs dialect tags
+
+### `lab` — attributes `title`, `ref`
+
+A host-installed interactive laboratory with static explanatory fallback.
+
+Labs dialect (labs@1). The authored document names an installed adapter, not a script or URL. The renderer must receive a host-owned allowlist for the reference. Missing adapters are refused; the prose remains available. Interactive state is not a runtime observation.
+
+Attributes: ref (required), title (optional).
+
+**Interactive lab**
+
+````markdoc
+{% lab ref="cas" title="Chunk experiment" %}
+Compare repeated content in two versions.
+{% /lab %}
+````
+
 ## models dialect tags
 
 ### `model` (self-closing) — attributes `ref`

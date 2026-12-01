@@ -41,6 +41,11 @@ export const TAG_DOCS = Object.freeze({
     docs: 'Plan dialect. State what was decided and why; keep superseded decisions with status superseded.\n\nAttributes: title and status.',
     examples: [{ title: 'Decision', source: '{% decision title="Editor" status="accepted" %}\nCodeMirror first; other editors reuse the same core.\n{% /decision %}\n' }],
   },
+  lab: {
+    summary: "A host-installed interactive laboratory with static explanatory fallback.",
+    docs: "Labs dialect (labs@1). The authored document names an installed adapter, not a script or URL. The renderer must receive a host-owned allowlist for the reference. Missing adapters are refused; the prose remains available. Interactive state is not a runtime observation.\n\nAttributes: ref (required), title (optional).",
+    examples: [{ title: 'Interactive lab', source: "{% lab ref=\"cas\" title=\"Chunk experiment\" %}\nCompare repeated content in two versions.\n{% /lab %}\n" }],
+  },
   model: {
     summary: 'A reference to a model, rendered as a <section> placeholder.',
     docs: 'Models dialect. Self-closing; the host resolves ref to a model it trusts.\n\nAttribute: ref.',

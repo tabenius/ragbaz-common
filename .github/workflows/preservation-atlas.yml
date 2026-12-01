@@ -21,6 +21,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --test tests/preservation-atlas.test.mjs
+      - name: Verify unchanged static output against the preceding renderer
+        run: |
+          git fetch origin 3e61c8933703a9ab7af4989b901f0ef604c3ac0c
+          git worktree add --detach "$RUNNER_TEMP/previous-renderer" 3e61c8933703a9ab7af4989b901f0ef604c3ac0c
+          npm ci --prefix "$RUNNER_TEMP/previous-renderer"
+          node scripts/compare-preservation-renderers.mjs "$RUNNER_TEMP/previous-renderer"
       - run: npm run preservation:build -- --output "$RUNNER_TEMP/preservation"
       - uses: actions/upload-artifact@v5
         with:
