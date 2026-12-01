@@ -34,3 +34,16 @@ test('disposed generation does not mount a stale asynchronous renderer',async()=
   await disposal;
   assert.equal(mounts,0);
 });
+
+test('failed visualization import does not poison retry or disposal', async()=>{
+  let attempts=0;
+  const host=createLazyVisualizationHost({load:async()=>{
+    if (++attempts===1) throw Error('offline');
+    return {mountVisualizations(){},disposeVisualizations(){}};
+  }});
+  const page=root(['chartjs']);
+  await assert.rejects(host.mount(page), /offline/);
+  await host.dispose(page);
+  assert.equal(await host.mount(page),true);
+  assert.equal(attempts,2);
+});
