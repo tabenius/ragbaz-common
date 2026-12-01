@@ -62,7 +62,8 @@
     "./content/source-exchange": "./src/content/source-exchange.js",
     "./content/publication-review": "./src/content/publication-review.js",
     "./markdoc-language": "./src/markdoc-language/index.js",
-    "./markdoc-codemirror": "./src/markdoc-codemirror/index.js"
+    "./markdoc-codemirror": "./src/markdoc-codemirror/index.js",
+    "./content/preservation-models": "./src/content/preservation-models.js"
   },
   "scripts": {
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
@@ -75,7 +76,8 @@
     "llms-txt": "node scripts/build-llms-txt.mjs",
     "prefix-migration": "node scripts/prefix-migration.mjs",
     "markdoc-ragbaz": "node scripts/build-markdoc-ragbaz.mjs",
-    "markdoc-ragbaz-sci-tufte": "node scripts/build-markdoc-ragbaz-sci-tufte.mjs"
+    "markdoc-ragbaz-sci-tufte": "node scripts/build-markdoc-ragbaz-sci-tufte.mjs",
+    "preservation:build": "node scripts/build-preservation.mjs"
   },
   "dependencies": {
     "@markdoc/markdoc": "0.5.10",

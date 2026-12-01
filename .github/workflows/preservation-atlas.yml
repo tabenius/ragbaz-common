@@ -1,0 +1,29 @@
+name: Preservation Atlas
+on:
+  pull_request:
+    paths:
+      - 'demo/preservation/**'
+      - 'scripts/build-preservation.mjs'
+      - 'src/content/**'
+      - 'tests/preservation-atlas.test.mjs'
+      - '.github/workflows/preservation-atlas.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  atlas:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/preservation-atlas.test.mjs
+      - run: npm run preservation:build -- --output "$RUNNER_TEMP/preservation"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: preservation-atlas
+          path: ${{ runner.temp }}/preservation/
+          if-no-files-found: error
