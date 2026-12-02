@@ -478,3 +478,26 @@ when a given engine is not used at runtime. A host-specific loader registry
 is code/configuration, never a document-provided module URL. No interaction
 permission is implied by installing a package. The standalone single-file
 renderer remains a separate distribution profile.
+
+### Repository product cards
+
+A product repository owns its `products.json` in the `ragbaz.product/1` format.
+The delivery ID is `ragbaz-repo-` plus the lowercase repository name. The
+`RAGBAZ` and `tabenius` owners map to the same ID. A catalogue must reject a
+duplicate ID before publishing. Links declare whether they are direct installers,
+hosted apps, PWAs, repositories, source or documentation. Installer links can
+carry a SHA-256 digest. Installation and getting-started steps contain plain text
+and optional literal commands.
+
+A Markdoc host loads its approved records before rendering and passes them in
+`renderDocument(source, { products })`, keyed by product ID. Authors reference a
+record with the following tag.
+
+```markdoc
+{% product id="ragbaz-repo-rebsync" /%}
+```
+
+The tag selects render data from the host. It never makes a network request or
+grants publication access. Import `@ragbaz/common/widgets/product.css` to style
+the card and call `bindProductCopy(root)` from
+`@ragbaz/common/widgets/product-copy` to enable the shared clipboard behavior.
