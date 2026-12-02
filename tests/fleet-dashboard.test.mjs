@@ -62,3 +62,12 @@ test('dashboard DOM safely renders comparison and supports explicit static expor
  assert.match(flatten(root).find(n=>n.tag==='textarea').value,/ragbaz.document\/1/);
  dispose();assert.equal(root.children.length,0);
 });
+
+test('provider runner report never turns unavailable into zero runners',()=>{
+ const report={schema:'ragbaz.akka.runner-observation/1',repository:{forge:'github',owner:'fixture',name:'repo'},observed_at:at,coverage:'first-page-only',availability:'available',counts:{idle:1,busy:2,offline:3,unknown:4}};
+ assert.equal(projectEvidenceDocument(report)[0].state,'available');
+ const {counts:_,...base}=report;
+ assert.equal(projectEvidenceDocument({...base,availability:'unavailable'})[0].state,'unavailable');
+ assert.throws(()=>projectEvidenceDocument({...report,availability:'unavailable'}));
+ assert.throws(()=>projectEvidenceDocument({...report,counts:{...report.counts,idle:101}}));
+});
