@@ -52,6 +52,23 @@ export function projectEvidenceDocument(value){
    ['Subject SHA-256',s.subject.sha256],['Entries',String(s.entries.length)],['Verification','host required'],['Release','not authorized'],
    ...s.entries.map(e=>[e.type+' · '+e.label,e.status+(e.sha256?' · '+e.sha256:'')])])];
  }
+ if(value.schema==='ragbaz.akka.doctor/1'){
+  if(!timestamp(value.observed_at)||!['core','desktop','docs','android','full','runner'].includes(value.target)||!isObject(value.tools)||Object.keys(value.tools).length>256||!bounded(value.recipes,128)||!string(value.kernel,128)||value.runner_availability!=='not-assessed'||(value.image_digest!==null&&!(typeof value.image_digest==='string'&&/^sha256:[a-f0-9]{64}$/.test(value.image_digest))))reject();
+  if(!isObject(value.source)||!isObject(value.out)||typeof value.source.mounted!=='boolean'||typeof value.source.read_only!=='boolean'||typeof value.out.mounted!=='boolean'||typeof value.out.writable!=='boolean')reject();
+  const tools=Object.entries(value.tools);
+  if(tools.some(([k,v])=>!string(k,128)||!string(v,256))||value.recipes.some(x=>!string(x,128)))reject();
+  return [row('akka-inventory',value.target,'reported inventory',[
+   ['Observed UTC',value.observed_at],['Kernel',value.kernel],['Reported image',value.image_digest??'not reported'],['Runner availability','not assessed'],
+   ['Source mount',value.source.mounted?(value.source.read_only?'read-only check passed':'read-only check failed'):'not mounted'],
+   ['Output mount',value.out.mounted?(value.out.writable?'writable':'not writable'):'not mounted'],
+   ['Recipes',String(value.recipes.length)],...tools.map(([k,v])=>['Tool · '+k,v])])];
+ }
+ if(value.schema==='rbq.ci-output-preservation.v1'){
+  const counters=['objects','declared_bytes','verified_objects','verified_bytes','not_bound','not_verified'];
+  if(!timestamp(value.observed_at)||!sha(value.manifest_sha256)||!commit(value.commit)||!string(value.run_id,64)||counters.some(k=>!integer(value[k]))||value.objects>64||value.verified_objects+value.not_bound+value.not_verified!==value.objects||value.verified_bytes>value.declared_bytes||value.scope!=='selected-store-original-bytes'||value.remote_recovery!=='not-assessed')reject();
+  return [row('preservation','CI output preservation',value.not_bound||value.not_verified?'incomplete':'reported locally verified',[
+   ['Original manifest SHA-256',value.manifest_sha256],['Commit',value.commit],['Run',value.run_id],['Observed UTC',value.observed_at],['Objects',String(value.objects)],['Declared bytes',String(value.declared_bytes)],['Verified objects',String(value.verified_objects)],['Verified bytes',String(value.verified_bytes)],['Not bound',String(value.not_bound)],['Not verified',String(value.not_verified)],['Remote recovery','not assessed']])];
+ }
  if(value.bomFormat==='CycloneDX'){
   const graph=projectDependencyGraph(value);
   const host=graph.nodes.filter(n=>n.providedBy==='host');
@@ -66,6 +83,23 @@ export function projectDependencyGraph(value){
  if(value.schemaVersion==='ragbaz.oci-inspection/v1'){
   const s=summarizeOciInspection(value);
   return {kind:'oci',nodes:s.artifacts.map(a=>({id:a.digest,name:a.artifactType??'OCI artifact',providedBy:'unknown'})),edges:s.artifacts.filter(a=>a.subjectStatus==='verified-local-association').map(a=>({from:a.digest,to:a.subjectDigest,relation:'refers to'})),unresolved:s.artifacts.filter(a=>a.subjectStatus==='unresolved').length,authority:'reported'};
+ }
+ if(value._type==='https://in-toto.io/Statement/v1'&&value.predicateType==='https://slsa.dev/provenance/v1'){
+  // Only the existing Akka provenance profile; identities are digest claims.
+  projectFleetDocument(value);
+  const nodes=[{id:'build',name:'Akka invocation',providedBy:'unknown'}],edges=[];
+  const dependencies=value.predicate.buildDefinition.resolvedDependencies;
+  let unresolved=0;
+  for(const d of dependencies){
+   const hashes=d?.digest;
+   const digest=sha(hashes?.sha256)?hashes.sha256:commit(hashes?.gitCommit)?hashes.gitCommit:null;
+   if(!digest){unresolved++;continue;}
+   const id='input-'+nodes.length;nodes.push({id,name:'Input '+digest,providedBy:'unknown'});edges.push({from:id,to:'build',relation:'declared input'});
+  }
+  for(const item of value.subject){
+   const id='output-'+nodes.length;nodes.push({id,name:'Output '+item.digest.sha256,providedBy:'unknown'});edges.push({from:'build',to:id,relation:'declared output'});
+  }
+  return {kind:'provenance',nodes,edges,unresolved,authority:'declared'};
  }
  if(value.bomFormat!=='CycloneDX'||!['1.4','1.5','1.6','1.7'].includes(value.specVersion)||!bounded(value.components??[],10000)||!bounded(value.dependencies??[],10000))reject();
  const nodes=[],byRef=new Map();
