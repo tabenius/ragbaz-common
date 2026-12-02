@@ -26,7 +26,7 @@ export function projectCiSnapshot(value,{now=Date.now(),maxAgeMs=300000}={}){
   const providers=new Map();
   for(const o of p.observations){
    if(!isObject(o)||o.schema!=='ragbaz.ci.run-observation/1'||o.workflow!==p.workflow||o.commit!==p.commit||!isObject(o.repository)||!['github','fleet-forge'].includes(o.repository.forge)||providers.has(o.repository.forge)||!timestamp(o.observed_at))reject();
-   if(o.repository.forge==='github'&&o.repository.owner+'/'+o.repository.name!==p.repository)reject();
+   if(o.repository.name!==p.repository.split('/')[1]||(o.repository.forge==='github'&&o.repository.owner+'/'+o.repository.name!==p.repository))reject();
    const projected=projectFleetDocument(o), observed=Date.parse(o.observed_at);
    if(observed<start||observed>end)reject();
    const age=freshness(observed), match=o.availability==='available'?o.run.commit===p.commit:null;
@@ -51,6 +51,17 @@ export function projectEvidenceDocument(value){
   return [row('evidence',s.subject.kind,'reported',[
    ['Subject SHA-256',s.subject.sha256],['Entries',String(s.entries.length)],['Verification','host required'],['Release','not authorized'],
    ...s.entries.map(e=>[e.type+' · '+e.label,e.status+(e.sha256?' · '+e.sha256:'')])])];
+ }
+ if(value.schema==='ragbaz.akka.runner-observation/1'){
+  const r=value.repository;
+  if(!isObject(r)||!['github','fleet-forge'].includes(r.forge)||!repoName(r.owner+'/'+r.name)||!timestamp(value.observed_at)||value.coverage!=='first-page-only'||!['available','unavailable','unsupported'].includes(value.availability))reject();
+  const fields=[['Repository',r.forge+': '+r.owner+'/'+r.name],['Observed UTC',value.observed_at],['Coverage','first page only'],['Scheduling','not guaranteed']];
+  if(value.availability==='available'){
+   const keys=['idle','busy','offline','unknown'];
+   if(!isObject(value.counts)||keys.some(k=>!integer(value.counts[k]))||keys.reduce((sum,k)=>sum+value.counts[k],0)>100)reject();
+   fields.push(...keys.map(k=>[k,String(value.counts[k])]));
+  }else if(value.counts!==undefined)reject();
+  return [row('akka-runners','Akka-labelled runners',value.availability,fields)];
  }
  if(value.schema==='ragbaz.akka.doctor/1'){
   if(!timestamp(value.observed_at)||!['core','desktop','docs','android','full','runner'].includes(value.target)||!isObject(value.tools)||Object.keys(value.tools).length>256||!bounded(value.recipes,128)||!string(value.kernel,128)||value.runner_availability!=='not-assessed'||(value.image_digest!==null&&!(typeof value.image_digest==='string'&&/^sha256:[a-f0-9]{64}$/.test(value.image_digest))))reject();
