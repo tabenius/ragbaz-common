@@ -1,5 +1,46 @@
 import {projectCiSnapshot,projectEvidenceDocument,projectDependencyGraph,fleetSnapshotMarkdoc} from './fleet-dashboard.js';
 
+
+/** Bounded deterministic visual projection. The full graph counts and edge
+ * list remain available; the diagram never implies omitted edges are absent. */
+export function graphDiagram(doc,graph){
+ const ns='http://www.w3.org/2000/svg',maxNodes=24,maxEdges=48;
+ const byId=new Map(graph.nodes.map(n=>[n.id,n]));
+ const selected=new Set();
+ const edges=[];
+ for(const e of graph.edges){
+  if(edges.length>=maxEdges)break;
+  const additional=Number(!selected.has(e.from))+Number(e.from!==e.to&&!selected.has(e.to));
+  if(selected.size+additional>maxNodes)continue;
+  selected.add(e.from);selected.add(e.to);edges.push(e);
+ }
+ for(const n of graph.nodes){if(selected.size>=maxNodes)break;selected.add(n.id);}
+ const ids=[...selected];
+ const node=(name,attrs={})=>{const e=doc.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e;};
+ const svg=node('svg',{viewBox:'0 0 760 520',role:'img','aria-label':graph.kind+' graph: '+ids.length+' of '+graph.nodes.length+' nodes and '+edges.length+' of '+graph.edges.length+' declared edges',width:'100%'});
+ const coords=new Map(ids.map((id,i)=>{const a=2*Math.PI*i/Math.max(1,ids.length)-Math.PI/2;return [id,{x:380+290*Math.cos(a),y:260+202*Math.sin(a)}];}));
+ for(const e of edges){
+  const a=coords.get(e.from),b=coords.get(e.to);
+  if(!a||!b)continue;
+  const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+  if(len<1){svg.append(node('circle',{cx:a.x+12,cy:a.y-12,r:12,fill:'none',stroke:'currentColor','stroke-width':1}));continue;}
+  const ux=dx/len,uy=dy/len,x=b.x-12*ux,y=b.y-12*uy;
+  svg.append(node('line',{x1:a.x+12*ux,y1:a.y+12*uy,x2:x,y2:y,stroke:'currentColor','stroke-opacity':0.55,'stroke-width':1.2}));
+  svg.append(node('polygon',{points:[x+','+y,(x-7*ux+4*uy)+','+(y-7*uy-4*ux),(x-7*ux-4*uy)+','+(y-7*uy+4*ux)].join(' '),fill:'currentColor',opacity:0.65}));
+ }
+ for(const [i,id] of ids.entries()){
+  const p=coords.get(id),n=byId.get(id);
+  const g=node('g'),title=node('title');title.textContent=(i+1)+'. '+n.name;g.append(title);
+  g.append(node('circle',{cx:p.x,cy:p.y,r:12,fill:'currentColor','fill-opacity':0.15,stroke:'currentColor','stroke-width':1.5}));
+  const label=node('text',{x:p.x,y:p.y+4,'text-anchor':'middle',fill:'currentColor','font-size':11});label.textContent=String(i+1);g.append(label);svg.append(g);
+ }
+ const wrap=doc.createElement('div');wrap.append(svg);
+ const caption=doc.createElement('p');caption.textContent='Diagram: '+ids.length+' of '+graph.nodes.length+' nodes; '+edges.length+' of '+graph.edges.length+' declared edges. Arrows follow the declared relation.';wrap.append(caption);
+ const legend=doc.createElement('ol');
+ for(const id of ids){const li=doc.createElement('li');li.textContent=byId.get(id).name;legend.append(li);}
+ wrap.append(legend);return wrap;
+}
+
 /** Same-origin host supplies bounded authorized documents; no network or writes. */
 export function mountFleetDashboard(root, documents) {
  const d=root.ownerDocument;
@@ -61,6 +102,7 @@ export function mountFleetDashboard(root, documents) {
  for(const graph of graphs){
   const details=make('details');details.append(make('summary',graph.kind+' graph · '+graph.nodes.length+' nodes · '+graph.edges.length+' edges'));
   details.append(make('p','Declared/reported relationships only; '+graph.unresolved+' unresolved references.'));
+  if(graph.nodes.length && typeof d.createElementNS==='function')details.append(graphDiagram(d,graph));
   // Accessible edge-list projection; cap displayed edges without dropping count.
   const nodes=new Map(graph.nodes.map(n=>[n.id,n.name]));
   const ol=make('ol');
