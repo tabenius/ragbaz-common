@@ -380,6 +380,23 @@ may explicitly report `person`, `agent` or `unknown`. Missing actor kinds use a
 generic persona, never inferred human identity. These are presentation hints,
 not identity verification. The demo includes a visual-vocabulary example.
 
+### Operator themes and sync topology
+
+Import `@ragbaz/common/widgets/operator-theme.css` to make the navy-and-amber
+Explorer palette available. Set `data-ragbaz-theme="explorer"` on the host
+or a widget container. Remove the attribute to use the host's original theme.
+Primitives and fleet and administrative widgets use the shared semantic tokens.
+Hosts can map their own shell variables to `--ragbaz-theme-bg`,
+`--ragbaz-theme-surface`, `--ragbaz-theme-ink`, `--ragbaz-theme-muted`,
+`--ragbaz-theme-edge` and `--ragbaz-theme-accent`.
+
+Import `mountSyncTopology` from `@ragbaz/common/widgets/sync-topology` and
+`@ragbaz/common/widgets/sync-topology.css` for a device and link view. Supply
+node and link positions in percentages, presented states, and callbacks.
+The widget renders those observations and returns `update` and `dispose`.
+Use arrows or h/j/k/l to move between controls and Enter or Space to activate.
+The host owns scenario data, policy, permissions and transport.
+
 ### Lightweight Dash adoption
 
 Use `@ragbaz/common/widgets/primitives` with `widgets/primitives.css` when a host

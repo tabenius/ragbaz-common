@@ -1,0 +1,61 @@
+.ragbaz-sync-topology {
+  --sync-foreground: var(--ragbaz-ink, #172b31);
+  --sync-muted: var(--ragbaz-muted, #53656d);
+  --sync-edge: var(--ragbaz-edge, #bac6cc);
+  --sync-background: var(--ragbaz-inset, #f1f4f5);
+  --sync-surface: var(--ragbaz-theme-raised, var(--ragbaz-surface, white));
+  --sync-focus: var(--ragbaz-focus, #174f98);
+  --sync-good: var(--ragbaz-success-ink, #245b32);
+  --sync-good-background: var(--ragbaz-success-bg, #eef9ef);
+  --sync-blocked: var(--ragbaz-warning-ink, #785100);
+  position: relative;
+  min-height: 15.5rem;
+  height: clamp(15.5rem, 34vw, 19rem);
+  border: 1px solid var(--sync-edge);
+  border-radius: .65rem;
+  color: var(--sync-foreground);
+  background: radial-gradient(circle, var(--ragbaz-theme-grid, var(--sync-edge)) 1px, transparent 1.3px) 7px 7px / 17px 17px, var(--sync-background);
+  overflow: hidden;
+  container-type: inline-size;
+}
+.ragbaz-sync-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ragbaz-sync-lines line { stroke: var(--sync-muted); stroke-dasharray: 4 6; vector-effect: non-scaling-stroke; stroke-width: 1.5; }
+.ragbaz-sync-lines line[data-state="up"] { stroke: var(--sync-good); stroke-dasharray: none; }
+.ragbaz-sync-lines line[data-state="blocked"] { stroke: var(--sync-blocked); stroke-dasharray: 2 4; }
+.ragbaz-sync-topology :is(.ragbaz-sync-node, .ragbaz-sync-link) {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  border: 1px solid var(--sync-edge);
+  cursor: pointer;
+}
+.ragbaz-sync-topology button:focus-visible { outline: 2px solid var(--sync-focus); outline-offset: 3px; z-index: 1; }
+.ragbaz-sync-topology .ragbaz-sync-node {
+  display: grid;
+  justify-items: center;
+  gap: .22rem;
+  min-height: 4.65rem;
+  width: min(29%, 9.5rem);
+  border-radius: .58rem;
+  background: var(--sync-surface);
+  color: var(--sync-foreground);
+  padding: .45rem .25rem;
+  overflow-wrap: anywhere;
+}
+.ragbaz-sync-node svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: var(--sync-focus); stroke-width: 1.6; stroke-linejoin: round; }
+.ragbaz-sync-node strong { font: 680 .875rem/1.2 system-ui, sans-serif; }
+.ragbaz-sync-node small { color: var(--sync-muted); font: .78rem/1.2 ui-monospace, monospace; }
+.ragbaz-sync-topology .ragbaz-sync-node[aria-pressed="true"] { border-color: var(--sync-focus); box-shadow: inset 0 0 0 1px var(--sync-focus); }
+.ragbaz-sync-topology .ragbaz-sync-link {
+  min-height: 2.25rem;
+  color: var(--sync-muted);
+  border-radius: 999px;
+  background: var(--sync-background);
+  white-space: nowrap;
+  padding: .25rem .4rem;
+  font: 650 .74rem/1.2 ui-monospace, monospace;
+}
+.ragbaz-sync-topology .ragbaz-sync-link[aria-pressed="true"] { color: var(--sync-good); border-color: var(--sync-good); background: var(--sync-good-background); }
+@container (max-width: 410px) {
+  .ragbaz-sync-topology .ragbaz-sync-link { font-size: .66rem; min-height: 2rem; padding-inline: .25rem; }
+}

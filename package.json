@@ -76,7 +76,10 @@
     "./markdoc-codemirror": "./src/markdoc-codemirror/index.js",
     "./content/preservation-models": "./src/content/preservation-models.js",
     "./rendering/lazy-visualizations": "./demo/markdoc-ragbaz/lazy-visualizations.js",
-    "./rendering/lazy-notations": "./demo/markdoc-ragbaz/lazy-notations.js"
+    "./rendering/lazy-notations": "./demo/markdoc-ragbaz/lazy-notations.js",
+    "./widgets/operator-theme.css": "./src/widgets/operator-theme.css",
+    "./widgets/sync-topology": "./src/widgets/sync-topology.js",
+    "./widgets/sync-topology.css": "./src/widgets/sync-topology.css"
   },
   "scripts": {
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
