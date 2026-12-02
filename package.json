@@ -51,6 +51,8 @@
     "./widgets/fleet-widget": "./src/widgets/fleet-widget.js",
     "./widgets/fleet-file-picker": "./src/widgets/fleet-file-picker.js",
     "./widgets/fleet-widget.css": "./src/widgets/fleet-widget.css",
+    "./widgets/fleet-dashboard": "./src/widgets/fleet-dashboard.js",
+    "./widgets/fleet-dashboard-widget": "./src/widgets/fleet-dashboard-widget.js",
     "./widgets/keyboard": "./src/widgets/keyboard-contract.js",
     "./widgets/tabs": "./src/widgets/tabs.js",
     "./widgets/state-notice": "./src/widgets/state-notice.js",
