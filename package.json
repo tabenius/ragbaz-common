@@ -76,7 +76,10 @@
     "./markdoc-codemirror": "./src/markdoc-codemirror/index.js",
     "./content/preservation-models": "./src/content/preservation-models.js",
     "./rendering/lazy-visualizations": "./demo/markdoc-ragbaz/lazy-visualizations.js",
-    "./rendering/lazy-notations": "./demo/markdoc-ragbaz/lazy-notations.js"
+    "./rendering/lazy-notations": "./demo/markdoc-ragbaz/lazy-notations.js",
+    "./widgets/product": "./src/widgets/product.js",
+    "./widgets/product.css": "./src/widgets/product.css",
+    "./widgets/product-copy": "./src/widgets/product-copy.js"
   },
   "scripts": {
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",

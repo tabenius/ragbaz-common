@@ -1,3 +1,4 @@
+import { PRODUCT_ID, renderProductCard } from '../widgets/product.js';
 // Data-only document surface. Existing renderMarkdoc consumers are unaffected.
 import Markdoc from '@markdoc/markdoc';
 import { parseDocument as parseYAML } from 'yaml';
@@ -608,6 +609,25 @@ export async function renderDocument(source, options = {}) {
   };
   const tags = Object.create(null);
   for (const name of parsed.tags) {
+    if (name === 'product') {
+      tags.product = {
+        selfClosing: true,
+        attributes: { id: { type: String, required: true } },
+        transform(node) {
+          const id = node.attributes.id;
+          if (!PRODUCT_ID.test(id || '') || Object.keys(node.attributes).some(key => key !== 'id')) return refuse(node, 'Invalid product ID');
+          const products = options.products;
+          if (!products || !Object.hasOwn(products, id)) return refuse(node, 'Product unavailable: ' + id);
+          try {
+            if (products[id].id !== id) throw new Error('Mismatched product ID');
+            renderProductCard(products[id]);
+            return new Markdoc.Tag('section', { 'data-ragbaz-product': id }, []);
+          } catch { return refuse(node, 'Invalid product record: ' + id); }
+        },
+      };
+      continue;
+    }
+
     const spec = own(specs, name) ? specs[name] : undefined;
     tags[name] = {
       selfClosing: spec?.selfClosing || false,
@@ -710,6 +730,10 @@ export async function renderDocument(source, options = {}) {
     if (Array.isArray(value)) return value.map(child => render(child, plain)).join('');
     if (typeof value !== 'object') return plain || !identifiers ? escapeHTML(value) : linkScientificIdentifiers(value);
     const name = value.name;
+    if (name === 'section' && typeof value.attributes?.['data-ragbaz-product'] === 'string') {
+      return renderProductCard(options.products[value.attributes['data-ragbaz-product']]);
+    }
+
     if (!ELEMENTS.has(name)) { diagnostics.push(`HTML element refused: ${name}`); return `<span class="refusal">Unsupported element: ${escapeHTML(name)}</span>`; }
     const a = value.attributes || {};
     let attrs = '';
