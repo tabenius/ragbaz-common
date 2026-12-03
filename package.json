@@ -31,6 +31,7 @@
     "./sessions": "./src/sessions.js",
     "./abuse-gate": "./src/abuse-gate.js",
     "./identity": "./src/identity.js",
+    "./manuscript-transfer": "./src/manuscript-transfer.js",
     "./content": "./src/content/index.js",
     "./content/markdoc-ragbaz": "./src/content/markdoc-ragbaz.js",
     "./content/visualizations": "./src/content/visualizations.js",
