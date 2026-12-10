@@ -66,6 +66,9 @@ pierce height, which may not exceed the safe height.
 - **Order.** Parts are cut nearest-first from the origin (ties by id), and so
   are the holes within a part.
 - **Envelope.** Every compensated point and pierce point must stay on the sheet.
+- **Neighbours.** A lead-in may not pierce another part's material, nor come
+  within the kerf of its outline. Leave more gap between parts than the
+  lead-in plus the kerf.
 - **Warnings.** A round hole under 1.5× the material thickness is flagged:
   plasma tapers it, so drill it instead.
 
@@ -222,9 +225,40 @@ So an approval does not carry over to different bytes, to a different
 machine, or to a program that would now fail the check. A job carries no
 credentials.
 
+## Nesting
+
+`nestParts(request, {gap = 10, rotate = true})` from `./cam/nest` places parts
+on as many sheets as needed and returns one valid cut profile (in mm) per sheet:
+
+```js
+import { nestParts } from '@ragbaz/common/cam/nest';
+const { sheets, turned, unplaced, utilization } = nestParts({
+  version: 'ragbaz.cut-profile/1', title: 'Gussets', units: 'mm',
+  material: { name: 'S235', thickness: 6 }, sheet: { width: 1250, height: 1250 },
+  parts: [{ id: 'gusset', quantity: 40, contours: [/* … */] }],
+}, { gap: 12 });
+```
+
+- Each part is validated alone first, then moved so its bounding box starts at
+  the origin; any `at` in the request is ignored.
+- `quantity` (1–500) makes numbered copies (`gusset-1` … `gusset-40`).
+- A part turns 90° when it then lies flatter or only fits turned
+  (`rotate: false` keeps every part as drawn). `turned` lists them.
+- Parts are placed first-fit-decreasing on shelves, by bounding box, at most
+  50 sheets. A part that fits no sheet is listed in `unplaced`, not dropped
+  silently.
+- `utilization` is each sheet's share covered by part bounding boxes, a lower
+  bound on how well the sheet is used.
+- Choose `gap` larger than the lead-in plus the kerf. The planner refuses a
+  lead-in that would reach a neighbour, so a gap too small fails at planning,
+  never at the torch.
+
+It is deterministic: the same request gives the same sheets. It is not a
+true-shape nester, since parts do not interlock or fill each other's holes.
+
 ## Not covered
 
-Automatic nesting, arc-aware kerf offsetting (arcs are offset as short
+True-shape nesting, arc-aware kerf offsetting (arcs are offset as short
 lines and refitted in the G-code), common-line cutting, torch height
 control, tip-up avoidance on rapids, bevel cutting, and material-specific cut
 charts. The output is a planning aid. A person checks the G-code against
