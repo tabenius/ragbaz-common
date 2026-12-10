@@ -6,6 +6,7 @@ document:
       1: Garage cell, 6 by 4.5 metres, with a 1.25 metre square water-table plasma cutter on a stand.
       2: Workshop, 10 by 7 metres, with a 1.5 by 3 metre water table, plasma source, compressor and extraction.
       3: Production hall, 16 by 10 metres, with a 2 by 6 metre table, overhead runway, pipe bench and hydroculture rack.
+      4: Cut plan for the plasma table's own parts on one 1000 by 500 millimetre sheet, with the holes cut before each outline.
 ---
 
 # CAM workshop study: a CNC plasma cutter
@@ -82,6 +83,51 @@ laser; plasma makes the steel parts around them (flanges, supports, brackets).
 | Build (DIY gantry, used source) | about 35 000–60 000 SEK | about 90 000–160 000 SEK | about 300 000–600 000 SEK |
 | Space cost | own garage | rented unit | industrial lease |
 | Supply upgrade | often none | 25 A three-phase outlet | 63 A feed, permit for drainage |
+
+## CAM: cutting the table's own parts
+
+The first job is the cutter itself. 12 steel parts for the
+gantry, the Z axis, the corners and the interlocking water-table slats are
+nested on one 1000 × 500 mm sheet of
+6 mm S235 steel. They are planned
+with `@ragbaz/common/cam/plasma`:
+
+- the cut is offset by half of a 1.5 mm kerf;
+- holes are cut before outlines;
+- every cut starts on the scrap side.
+
+The program is then simulated on alternative A's
+1.25 m table with `@ragbaz/common/cam/gcode`. A job shop
+can cut the first sheet from the same program before the table exists.
+
+```cut-plan
+{"profile":{"version":"ragbaz.cut-profile/1","title":"Plasma table parts, sheet 1","units":"mm","material":{"name":"S235 steel","thickness":6},"sheet":{"width":1000,"height":500},"parts":[{"id":"gantry-left","at":[20,20],"contours":[{"points":[[0,0],[220,0],[220,120],[180,160],[40,160],[0,120]]},{"circle":[30,25,4.5]},{"circle":[80,25,4.5]},{"circle":[140,25,4.5]},{"circle":[190,25,4.5]},{"points":[[70,70],[150,70],[150,110],[70,110]]},{"circle":[110,135,11]}]},{"id":"gantry-right","at":[260,20],"contours":[{"points":[[0,0],[220,0],[220,120],[180,160],[40,160],[0,120]]},{"circle":[30,25,4.5]},{"circle":[80,25,4.5]},{"circle":[140,25,4.5]},{"circle":[190,25,4.5]},{"points":[[70,70],[150,70],[150,110],[70,110]]},{"circle":[110,135,11]}]},{"id":"z-plate","at":[500,20],"contours":[{"points":[[0,0],[120,0],[120,180],[0,180]]},{"circle":[20,20,4.5]},{"circle":[100,20,4.5]},{"circle":[20,160,4.5]},{"circle":[100,160,4.5]},{"points":[[45,60],[75,60],[75,130],[45,130]]}]},{"id":"gusset-1","at":[650,20],"contours":[{"points":[[0,0],[90,0],[90,15],[15,90],[0,90]]},{"circle":[30,30,5]}]},{"id":"gusset-2","at":[760,20],"contours":[{"points":[[0,0],[90,0],[90,15],[15,90],[0,90]]},{"circle":[30,30,5]}]},{"id":"gusset-3","at":[870,20],"contours":[{"points":[[0,0],[90,0],[90,15],[15,90],[0,90]]},{"circle":[30,30,5]}]},{"id":"slat-1","at":[20,220],"contours":[{"points":[[0,0],[460,0],[460,50],[423.5,50],[423.5,25],[416.5,25],[416.5,50],[343.5,50],[343.5,25],[336.5,25],[336.5,50],[263.5,50],[263.5,25],[256.5,25],[256.5,50],[183.5,50],[183.5,25],[176.5,25],[176.5,50],[103.5,50],[103.5,25],[96.5,25],[96.5,50],[0,50]]}]},{"id":"slat-2","at":[500,220],"contours":[{"points":[[0,0],[460,0],[460,50],[423.5,50],[423.5,25],[416.5,25],[416.5,50],[343.5,50],[343.5,25],[336.5,25],[336.5,50],[263.5,50],[263.5,25],[256.5,25],[256.5,50],[183.5,50],[183.5,25],[176.5,25],[176.5,50],[103.5,50],[103.5,25],[96.5,25],[96.5,50],[0,50]]}]},{"id":"slat-3","at":[20,300],"contours":[{"points":[[0,0],[460,0],[460,50],[423.5,50],[423.5,25],[416.5,25],[416.5,50],[343.5,50],[343.5,25],[336.5,25],[336.5,50],[263.5,50],[263.5,25],[256.5,25],[256.5,50],[183.5,50],[183.5,25],[176.5,25],[176.5,50],[103.5,50],[103.5,25],[96.5,25],[96.5,50],[0,50]]}]},{"id":"slat-4","at":[500,300],"contours":[{"points":[[0,0],[460,0],[460,50],[423.5,50],[423.5,25],[416.5,25],[416.5,50],[343.5,50],[343.5,25],[336.5,25],[336.5,50],[263.5,50],[263.5,25],[256.5,25],[256.5,50],[183.5,50],[183.5,25],[176.5,25],[176.5,50],[103.5,50],[103.5,25],[96.5,25],[96.5,50],[0,50]]}]},{"id":"slat-5","at":[20,380],"contours":[{"points":[[0,0],[460,0],[460,50],[423.5,50],[423.5,25],[416.5,25],[416.5,50],[343.5,50],[343.5,25],[336.5,25],[336.5,50],[263.5,50],[263.5,25],[256.5,25],[256.5,50],[183.5,50],[183.5,25],[176.5,25],[176.5,50],[103.5,50],[103.5,25],[96.5,25],[96.5,50],[0,50]]}]},{"id":"slat-6","at":[500,380],"contours":[{"points":[[0,0],[460,0],[460,50],[423.5,50],[423.5,25],[416.5,25],[416.5,50],[343.5,50],[343.5,25],[336.5,25],[336.5,50],[263.5,50],[263.5,25],[256.5,25],[256.5,50],[183.5,50],[183.5,25],[176.5,25],[176.5,50],[103.5,50],[103.5,25],[96.5,25],[96.5,50],[0,50]]}]}]},"process":{"kerf":1.5,"feedRate":1600,"pierceDelay":0.6,"pierceHeight":3.8,"cutHeight":1.5,"safeHeight":25,"leadIn":4,"rapidRate":12000}}
+```
+
+| Plan | Value |
+| --- | --- |
+| Pierces | 32 |
+| Cut length | 11.9 m |
+| Simulated time at 1600 mm/min | 8 min 30 s |
+| Cut at programmed feed | 99.4 % |
+| Program SHA-256 | `fcbf7e78f6e4d1b3…` |
+
+The feed study holds the parts fixed and raises the feed, as for thinner
+material. The time falls, but more of the cut slows down in corners, where
+plasma leaves dross:
+
+| Feed (mm/min) | Simulated time | Cut at feed |
+| ---: | ---: | ---: |
+| 1600 | 8 min 30 s | 99.4 % |
+| 3000 | 5 min 05 s | 97.1 % |
+| 5000 | 3 min 35 s | 91.7 % |
+| 8000 | 2 min 48 s | 81.1 % |
+
+AI may draft the part profiles, but the planner, the G-code check and the job
+hash are deterministic gates it cannot change. As an opt-in, the job can become
+an Ephor-held action that a named person approves in Dash before the program
+is loaded. That is designed, not yet wired; see `docs/CAM-PLASMA.md`.
+These figures are planning assumptions, not a cut chart.
 
 ## Breaking even fast: 10 000 SEK within 6 months
 

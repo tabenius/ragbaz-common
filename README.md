@@ -50,6 +50,16 @@ not a manufacturing export or physics simulation; see
 [`docs/CAD-SIMULATION.md`](docs/CAD-SIMULATION.md) for limits and the staged
 mechatronics-first simulation direction.
 
+`src/cam/plasma.js` (`@ragbaz/common/cam/plasma`) plans plasma cuts from a
+data-only `ragbaz.cut-profile/1`: kerf compensation, holes first, scrap-side
+lead-ins and nearest-first ordering, with deterministic LinuxCNC/Grbl G-code,
+an SVG preview and a time estimate. `src/cam/gcode.js` checks and simulates
+any G-code program on a described machine, and `src/cam/job.js` binds an
+approved program to its exact bytes by SHA-256. `src/cam/dxf.js` writes DXF R12
+for job shops and reads DXF drawings back into cut profiles. It is a planning aid, not a cut chart; see
+[`docs/CAM-PLASMA.md`](docs/CAM-PLASMA.md) and the workshop example in
+`examples/cnc-plasma-workshop/cam/`.
+
 | Module | Purpose |
 |---|---|
 | `crypto.js` | WebCrypto helpers: base64url, random ids, SHA-256/HMAC, session tokens, recovery codes, AES-GCM secrets |

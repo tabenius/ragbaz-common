@@ -1,0 +1,257 @@
+# Plasma CAM
+
+`src/cam/plasma.js` (`@ragbaz/common/cam/plasma`) turns a data-only 2D cut
+profile into a planned plasma toolpath, G-code and an SVG preview. It is the
+CAM half of the CNC plasma workshop: the CAD study models the workshop and the
+table (`ragbaz.geometry/1`, OpenSCAD export), and this module plans the cutting of
+the table's own steel parts (`examples/cnc-plasma-workshop/cam/`).
+
+It is pure and deterministic: no I/O, no randomness, nothing from the input is
+evaluated, and the same input gives byte-identical G-code.
+
+## Contracts
+
+`ragbaz.cut-profile/1`, the input. Units are `mm` or `in`; the sheet's lower-left
+corner is 0,0 and each part is placed by `at`.
+
+```json
+{
+  "version": "ragbaz.cut-profile/1",
+  "title": "Gantry bracket",
+  "units": "mm",
+  "material": { "name": "S235 steel", "thickness": 6 },
+  "sheet": { "width": 600, "height": 400 },
+  "parts": [{
+    "id": "bracket", "at": [20, 20],
+    "contours": [
+      { "points": [[0, 0], [120, 0], [120, 80], [0, 80]] },
+      { "circle": [30, 40, 6] }
+    ]
+  }]
+}
+```
+
+`validateCutProfile` rejects unknown fields, non-finite numbers, control or
+bidi characters in text, self-crossing polygons, crossing contours, parts with
+more or fewer than one outer contour, a contour inside a hole of the same part
+(make it its own part; see Islands), overlapping parts and parts off the sheet. Limits: 64 parts, 64 contours per part, 2048 points
+per polygon, 65 536 points in all, a 20 m sheet, and 50 mm material. Contours
+are classified by nesting: the one contour inside no other is the outer
+boundary, the rest are holes. Everything is normalised to millimetres.
+
+`ragbaz.toolpath/1`, the output of `planPlasmaCut(profile, process)`: the
+ordered parts, each with its contours in cutting order, all in millimetres.
+Each contour has its `role`, `direction`, the pierce point `leadFrom`, the
+`start` of the cut on the loop, and either a `path` or a `center` and `radius`.
+It also carries `warnings` that a person should read.
+
+`process` (all required, in mm, mm/min and s): `kerf`, `feedRate`,
+`pierceDelay`, `pierceHeight`, `cutHeight`, `safeHeight`, `leadIn` and
+`rapidRate`, each within a fixed range. The cut height may not exceed the
+pierce height, which may not exceed the safe height.
+
+## Planning rules
+
+- **Kerf compensation.** Outer contours grow and holes shrink by half the kerf
+  (mitred corners, bevelled past 4× the offset). A contour that collapses or
+  self-crosses at that offset is refused, not silently cut wrong.
+- **Holes first, then the outer contour**, so the part does not drop or tilt
+  before its holes are cut.
+- **Direction.** Outer contours are cut clockwise and holes counter-clockwise,
+  which keeps the better edge on the part for a standard
+  clockwise-swirl torch.
+- **Lead-ins** pierce on the scrap side: outside an outer contour, inside a hole.
+  The cut starts at the middle of the longest edge, away from corners. The
+  lead-in shrinks for small holes and is refused below 0.5 mm.
+- **Order.** Parts are cut nearest-first from the origin (ties by id), and so
+  are the holes within a part.
+- **Envelope.** Every compensated point and pierce point must stay on the sheet.
+- **Warnings.** A round hole under 1.5× the material thickness is flagged:
+  plasma tapers it, so drill it instead.
+
+## Outputs
+
+- `toolpathGcode(tp, { dialect })`: `linuxcnc` (QtPlasmaC-style
+  `M3 $0 S1`/`M5 $0`) or `grbl`. G21, G90, absolute XY, a G4 pierce
+  dwell, full circles as G2/G3 with I/J, and numbers to 3 decimals. Comments
+  are plain ASCII without parentheses or semicolons, so a title cannot inject
+  a command. Z never goes below the cut height.
+- **Arc fitting.** `toolpathGcode(tp, { arcTolerance })` replaces runs of four
+  or more points that lie on one circle with G2/G3 arcs. This covers arcs
+  and bulges imported from DXF. `arcTolerance` is in mm, defaults to 0.02,
+  and 0 turns fitting off.
+  - **Accuracy.** Every point, and every chord's sagitta, must be within the
+    tolerance of the circle, so the path never moves by more than that. A
+    coarse polygon stays lines.
+  - **Shape of a run.** It must turn one way, by at least 5° and less than a
+    full turn, with a radius up to 5 m.
+  - **Closing exactly.** The centre is put on the perpendicular bisector of
+    the arc's end points, so start and end radii agree up to the G-code's
+    rounding (0.002 mm). That is well inside LinuxCNC's and Grbl's arc checks.
+  - **Example.** A rounded DXF plate drops from 158 to 62 lines with the same
+    cut. The simulator chords arcs itself, so it shows no time gain; a real
+    controller does slow down on long runs of tiny segments.
+- `toolpathSvg(tp)`: the sheet, the cuts (outer contours blue, holes red), lead-ins, dashed
+  rapids, pierce points and the cut order. Text is escaped.
+- `toolpathSummary(tp)`: parts, pierces, cut and rapid length, and a time estimate.
+
+## In documents: the `cut-plan` fence
+
+Markdoc documents can show a plan with a ` ```cut-plan ` fence holding
+`{"profile": <ragbaz.cut-profile/1>, "process": {…}}`. It is one of the
+data-only visualization profiles in `src/content/visualizations.js`, next to
+` ```cad-model `.
+
+- **Validation.** The fence is checked like every visualization: JSON only,
+  bounded size, no callbacks or URLs, and no fields beyond `profile` and
+  `process`.
+- **Rendering.** The planner runs, and the document shows:
+  - a static, allowlisted SVG of the sheet, with outlines, holes, lead-ins,
+    rapids and numbered pierces;
+  - a table of the cut order, with each contour's size after the kerf and
+    its pierce point;
+  - the totals and the planner's warnings;
+  - the fence's source, as inert text.
+- **What it never does.** It never emits G-code and has no interactive
+  adapter. The description comes from the document's
+  `visualizations.descriptions`, like any other figure.
+
+The workshop study (`examples/cnc-plasma-workshop/cnc-plasma-workshop.md`)
+uses it for the table's own parts.
+
+## DXF in and out
+
+`src/cam/dxf.js` (`@ragbaz/common/cam/dxf`) converts between cut profiles and
+DXF, the format job shops cut from and most CAD programs export.
+
+- `profileToDxf(profile)` writes DXF R12 in millimetres with sheet
+  coordinates. Outer contours go on layer `CUT_OUTER`, holes on `CUT_HOLE`,
+  and the sheet outline on `SHEET` (not to be cut). It writes closed
+  polylines and circles only.
+- `dxfToProfile(text, {title, material, sheet, units})` reads the file as
+  untrusted data, within limits:
+  - at most 8 MiB, 1 000 000 records and 20 000 entities;
+  - ASCII DXF only.
+
+  It reads only geometry: `LINE`, `ARC`, `CIRCLE`, `LWPOLYLINE` and 2D
+  `POLYLINE` with bulges.
+  - **Chaining.** Lines and arcs are chained end to end into closed loops.
+    Ends join within 0.01 mm.
+  - **Arcs.** Arcs and bulges become points within 0.02 mm of the true curve.
+  - **Units.** Units come from `$INSUNITS` (mm or inches), or the `units`
+    option when the file has none.
+  - **Parts.** Loops are grouped by nesting. A loop inside an outline is a
+    hole; a loop inside a hole starts a new part.
+  - **Ignored.** Text, dimensions and the `SHEET` layer are skipped with a
+    warning.
+  - **Refused, with the reason.** Open contours, branching ends, block
+    inserts (explode them first), splines and ellipses (convert them first),
+    3D polylines and binary DXF.
+
+  The result still goes through `validateCutProfile`. Exporting the workshop
+  parts and reading them back gives the same plan: 32 pierces and 11 921 mm of
+  cut.
+
+## Islands
+
+A part may sit inside another part's hole, nested there to save material.
+The validator accepts it when the island's outline neither crosses nor
+touches the hole. The planner cuts the island before the part around it, or
+the island would drop with the hole's slug. It refuses an island closer to
+its hole than one kerf, where the two cuts would merge. Other overlaps are
+still refused.
+
+## Checking any program
+
+`src/cam/gcode.js` (`@ragbaz/common/cam/gcode`) checks and simulates a
+G-code program on a described machine: `checkGcode(text, machine)`. It reads
+any program, not only ours, so G-code written by a person, an AI or another
+CAM system faces the same checks before anyone trusts it.
+
+`machine` is `{width, height, zMin, zMax, maxFeed, rapid, accel}`, in mm,
+mm/min and mm/s². Unknown fields, such as a serial port, are refused: the
+module never talks to a machine.
+
+- **Vocabulary.** G0–G3 (arcs by I/J in the XY plane), G4 P (seconds), G17,
+  G20/G21, G40, G49, G64, G90, M3/M5 (with LinuxCNC's `$0`), M2/M30, F, S, N,
+  and `( )` or `;` comments. Everything else is an error, not a guess:
+  relative mode, offsets (G92, G53), homing (G28), R arcs, helical arcs,
+  other M codes, `#` variables, `[ ]` expressions and O-word subroutines.
+  Input is capped at 4 MiB, 200 000 lines and 256 characters per line.
+- **Rules.** Every move stays inside the envelope, including where an arc bulges
+  past its end points. There is no rapid with the torch on, and no program
+  ends with the torch on. Units are set before the first move and a feed
+  before the first G1–G3. A feed above the machine's maximum is an error.
+  Arcs must close within 0.05 mm. A missing pierce dwell, a missing program
+  end and a program that never lights the torch are warnings.
+- **Simulation.** It uses a constant-acceleration planner, with
+  junction-deviation cornering (0.05 mm) and forward and backward passes over
+  the moves, stopping at every torch change, dwell and rapid. It reports time,
+  cut length (XY travel with the torch on), rapid length (with Z moves),
+  bounds and `cutAtFeedFraction`, the share of the cut run at 95 % or more of
+  the programmed feed. Plasma leaves dross where it slows down, so a low
+  fraction is a quality warning as well as a time one. It is a model; a real
+  controller's look-ahead differs in detail.
+
+The workshop's feed study, run on the simulated table with 1500 mm/s²
+acceleration, shows the trade-off:
+
+| Feed (mm/min) | Time | Cut at feed |
+|---:|---:|---:|
+| 1600 | 8 min 30 s | 99.4 % |
+| 3000 | 5 min 5 s | 97.1 % |
+| 5000 | 3 min 35 s | 91.7 % |
+| 8000 | 2 min 48 s | 81.1 % |
+
+## Jobs: what an approval names
+
+`src/cam/job.js` (`@ragbaz/common/cam/job`):
+
+- `createCamJob(toolpath, {machine, dialect})` generates the program and
+  checks it on the machine, then returns `{job, gcode}`. It refuses to create a
+  job whose program fails the check, so nobody is asked to approve a broken
+  program. The `ragbaz.cam-job/1` record carries:
+  - the SHA-256 of the exact G-code bytes;
+  - the SHA-256 of the canonical toolpath;
+  - the machine, the material, and the plan and check summaries.
+- `verifyCamJob(job, gcode)` recomputes the hash and reruns the check on the
+  job's machine, and returns reasons instead of throwing.
+
+An approval names `job.gcode.sha256`, and the loader verifies before it runs.
+So an approval does not carry over to different bytes, to a different
+machine, or to a program that would now fail the check. A job carries no
+credentials.
+
+## Not covered
+
+Automatic nesting, arc-aware kerf offsetting (arcs are offset as short
+lines and refitted in the G-code), common-line cutting, torch height
+control, tip-up avoidance on rapids, bevel cutting, and material-specific cut
+charts. The output is a planning aid. A person checks the G-code against
+their own machine, torch and material before cutting. Plasma cutting needs
+fume extraction, eye protection and a fire watch, and nothing here replaces those.
+
+## AI assistance, with Ephor as an opt-in
+
+The contracts are deliberately data-only, so an AI may help without being
+trusted:
+
+1. **Propose.** An agent drafts a `ragbaz.cut-profile/1` from a sketch, a CAD
+   study or a parts list. It can only emit data; `validateCutProfile` is the
+   gate, and its errors go back to the agent as plain text.
+2. **Plan.** `planPlasmaCut` is deterministic. The agent cannot change kerf
+   rules, the cut order or the envelope checks, only the inputs.
+3. **Review.** A person reads the SVG preview, the summary and the warnings.
+4. **Check.** `checkGcode` simulates the program on the machine, and
+   `createCamJob` binds the exact bytes by SHA-256. Hand-written or
+   AI-written G-code goes through the same check.
+5. **Approve (opt-in, flagship; designed, not yet wired).** With Ephor
+   oversight enabled, sending a program to a machine becomes a *held action*.
+   The hold carries the `ragbaz.cam-job/1` record (the program hash, the
+   summaries and the warnings), and a named reviewer decides it in Dash
+   (`oversight.decide`). The decision goes through the instance's own
+   gateway; Dash never talks to the machine or to Ephor directly. The
+   machine-side loader runs `verifyCamJob` before it starts the program.
+   Without the opt-in, a person loads the `.ngc` file by hand as usual.
+
+Nothing in these modules calls a model, a network or a machine.

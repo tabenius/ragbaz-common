@@ -60,3 +60,5 @@ window.ragbazGeometryLibraries = { THREE, OrbitControls };
 ```
 
 This snippet is a **host application build-time entry point**, not a Markdoc code fence to execute. The reader bootstrap consumes `window.ragbazGeometryLibraries` if present. The host must also set `visualizations.interactive` to include the relevant geometry profiles in its trusted reader configuration. Do not use a CDN, runtime URL injection or inline authored JavaScript to supply these dependencies. The standalone output now includes pinned Three.js and OrbitControls; this host bootstrap is optional and intended only for trusted runtime overrides.
+
+Flat plasma parts have their own data-only profile, ` ```cut-plan `, which plans a `ragbaz.cut-profile/1` and draws the toolpath as a static SVG with an exact cut-order table; see `docs/CAM-PLASMA.md`.

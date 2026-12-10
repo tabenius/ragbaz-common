@@ -22,12 +22,23 @@ const fixture = '# Portable fixture\n\nExact **åäö** words.\n\n| A | B |\n|--
 // output and authored source against the exact preceding main commit.
 // Candidate fingerprints from CI 46711705073 after the engine split.
 // A separate CI step must establish non-script equivalence to f6c8f39.
+// Re-frozen 2026-12-10 for the product-card tag (#45, d087223) and the
+// cut-plan visualization profile (src/cam/plasma.js). All five outputs were
+// rebuilt at 6c50de9 (last green main, reproducing the previous fingerprints),
+// d6b1ec8 and this branch: outside <script> elements they are byte-identical
+// in every theme. The runtime grew by 3 693 bytes on main (widgets/product.js
+// and its Markdoc tag) and by 13 655 bytes here (cam/plasma.js and the
+// cut-plan branch of visualizations.js, plus 76 bytes of minifier renaming in
+// unchanged modules), per the esbuild metafile of each build.
+// Re-frozen for G-code arc fitting in cam/plasma.js: against fb7d52d the
+// non-script bytes are identical and the runtime grew by 19 bytes, all in
+// cam/plasma.js (the arc fitter itself is tree-shaken out of the reader).
 const expected = {
-  'markdoc-ragbaz-sci-tufte': '03267460b86973d64fb1bf80188e43c8d6379eccf42a3a9d09664b76cda16ae2',
-  heartfulness: '7a074f6f25885b0c199a53c084df671ad9809f5a1cb45509afeefe11d884f133',
-  'aether-prima-materia': '926260fe01a2a80796b8e8446d649ef2e3b6b70d17a14e779e1371ccae443be5',
-  'aether-sun-and-moon': 'caa18621508ea02289894ee50043558dd9a54437f98066399921609feba831da',
-  'aether-blackening': '63090c7b75e7a9b21f9c9767f58548a2c4b7fc6bc814b19671ffdaf2e2163443',
+  'markdoc-ragbaz-sci-tufte': '31882fe0c5af890521e506b3cb737278ac3c10daf87276a924ac50b676d963f6',
+  heartfulness: 'cd79da1962cd7deb79b44f41172e014b22b297c6233a6c8dbb3cb22c3b2dc1e3',
+  'aether-prima-materia': 'cd31895f2ffd639c7b0805d273a76fe80405adad55e577bc8c341f41b75267fa',
+  'aether-sun-and-moon': '645e2ed10b9986d198ced7efb5bc34ccb3274c30807a07e1702238335f7d3719',
+  'aether-blackening': 'c2bd329a87e2bc2409d42ec84f65e788a69113de56acb73cb6277ea70d327440',
 };
 const base = JSON.parse(await readFile(new URL('../demo/markdoc-ragbaz/registry.json', import.meta.url), 'utf8'));
 

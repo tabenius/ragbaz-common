@@ -1,0 +1,49 @@
+{
+  "version": "ragbaz.cam-job/1",
+  "title": "Plasma table parts, sheet 1",
+  "dialect": "linuxcnc",
+  "machine": {
+    "width": 1250,
+    "height": 1250,
+    "zMin": 0,
+    "zMax": 60,
+    "maxFeed": 8000,
+    "rapid": 12000,
+    "accel": 1500
+  },
+  "material": {
+    "name": "S235 steel",
+    "thicknessMm": 6
+  },
+  "toolpathSha256": "b113ec0788a33891195dd1519cc4b2951369939acde2037bbb0f995b698edc66",
+  "gcode": {
+    "sha256": "fcbf7e78f6e4d1b35b4ec72fd98155fca8bbd83237fbe6c81d96b4990b7e6cdc",
+    "bytes": 7430,
+    "lines": 500
+  },
+  "plan": {
+    "parts": 12,
+    "pierces": 32,
+    "cutLengthMm": 11921,
+    "rapidLengthMm": 3558,
+    "estimatedSeconds": 516,
+    "warnings": []
+  },
+  "check": {
+    "ok": true,
+    "errors": 0,
+    "warnings": [],
+    "pierces": 32,
+    "cutLengthMm": 11921,
+    "estimatedSeconds": 510,
+    "cutAtFeedFraction": 0.994,
+    "bounds": [
+      0,
+      0,
+      1.5,
+      960.75,
+      430.75,
+      25
+    ]
+  }
+}

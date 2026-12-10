@@ -492,7 +492,7 @@ test('static reading copies retain five presentations offline without runtime, i
 });
 
 function headless(executable, profile, { ready = "document.readyState==='complete' && !!document.getElementById('paper') && (document.body.classList.contains('reading-copy') || !!document.getElementById('notice')?.textContent && !document.getElementById('notice').textContent.startsWith('Loading'))" } = {}) {
-  const child = spawn(executable, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-networking', '--disable-extensions', '--disable-component-update', '--disable-sync', '--no-first-run', '--no-startup-window', '--password-store=basic', '--host-resolver-rules=EXCLUDE 127.0.0.1, MAP * ~NOTFOUND', `--user-data-dir=${profile}`, '--remote-debugging-pipe'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+  const child = spawn(executable, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-networking', '--disable-extensions', '--disable-component-update', '--disable-sync', '--no-first-run', '--no-startup-window', '--password-store=basic', '--host-resolver-rules=EXCLUDE 127.0.0.1, MAP * ~NOTFOUND', '--no-proxy-server', `--user-data-dir=${profile}`, '--remote-debugging-pipe'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
   let id = 0; let buffer = ''; let stderr = '';
   const pending = new Map();
   child.stderr.on('data', data => { stderr = (stderr + data).slice(-8000); });
