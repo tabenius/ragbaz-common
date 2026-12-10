@@ -121,3 +121,27 @@ test('parts are ordered nearest-first from the origin', () => {
   ] });
   assert.deepEqual(planPlasmaCut(p, process).parts.map((x) => x.id), ['near', 'mid', 'far']);
 });
+
+test('a part nested in another part\'s hole is allowed and cut first', () => {
+  const p = plate({ sheet: { width: 300, height: 300 }, parts: [
+    { id: 'frame', at: [10, 10], contours: [{ points: [[0, 0], [200, 0], [200, 200], [0, 200]] }, { points: [[40, 40], [160, 40], [160, 160], [40, 160]] }] },
+    { id: 'island', at: [70, 70], contours: [{ points: [[0, 0], [60, 0], [60, 60], [0, 60]] }] },
+  ] });
+  const v = validateCutProfile(p);
+  assert.equal(v.parts.find((x) => x.id === 'island').within, 'frame');
+  assert.deepEqual(planPlasmaCut(p, process).parts.map((x) => x.id), ['island', 'frame']);
+  // Overlapping material is still refused.
+  const bad = plate({ sheet: { width: 300, height: 300 }, parts: [p.parts[0], { id: 'over', at: [20, 20], contours: [{ points: [[0, 0], [60, 0], [60, 60], [0, 60]] }] }] });
+  assert.throws(() => validateCutProfile(bad), /overlap/);
+});
+
+test('an island closer to its hole than the kerf is refused', () => {
+  const p = plate({ sheet: { width: 300, height: 300 }, parts: [
+    { id: 'frame', at: [10, 10], contours: [{ points: [[0, 0], [200, 0], [200, 200], [0, 200]] }, { circle: [100, 100, 50] }] },
+    { id: 'disc', contours: [{ circle: [110, 110, 49] }] },
+  ] });
+  assert.equal(validateCutProfile(p).parts.find((x) => x.id === 'disc').within, 'frame');
+  assert.throws(() => planPlasmaCut(p, process), /under the 1.5 mm kerf/);
+  const ok = { ...p, parts: [p.parts[0], { id: 'disc', contours: [{ circle: [110, 110, 47] }] }] };
+  assert.deepEqual(planPlasmaCut(ok, process).parts.map((x) => x.id), ['disc', 'frame']);
+});

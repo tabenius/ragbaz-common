@@ -33,8 +33,8 @@ corner is 0,0 and each part is placed by `at`.
 
 `validateCutProfile` rejects unknown fields, non-finite numbers, control or
 bidi characters in text, self-crossing polygons, crossing contours, parts with
-more or fewer than one outer contour, islands inside holes, overlapping parts
-and parts off the sheet. Limits: 64 parts, 64 contours per part, 2048 points
+more or fewer than one outer contour, a contour inside a hole of the same part
+(make it its own part; see Islands), overlapping parts and parts off the sheet. Limits: 64 parts, 64 contours per part, 2048 points
 per polygon, 65 536 points in all, a 20 m sheet, and 50 mm material. Contours
 are classified by nesting: the one contour inside no other is the outer
 boundary, the rest are holes. Everything is normalised to millimetres.
@@ -79,6 +79,48 @@ pierce height, which may not exceed the safe height.
 - `toolpathSvg(tp)`: the sheet, the cuts (outer contours blue, holes red), lead-ins, dashed
   rapids, pierce points and the cut order. Text is escaped.
 - `toolpathSummary(tp)`: parts, pierces, cut and rapid length, and a time estimate.
+
+## DXF in and out
+
+`src/cam/dxf.js` (`@ragbaz/common/cam/dxf`) converts between cut profiles and
+DXF, the format job shops cut from and most CAD programs export.
+
+- `profileToDxf(profile)` writes DXF R12 in millimetres with sheet
+  coordinates. Outer contours go on layer `CUT_OUTER`, holes on `CUT_HOLE`,
+  and the sheet outline on `SHEET` (not to be cut). It writes closed
+  polylines and circles only.
+- `dxfToProfile(text, {title, material, sheet, units})` reads the file as
+  untrusted data, within limits:
+  - at most 8 MiB, 1 000 000 records and 20 000 entities;
+  - ASCII DXF only.
+
+  It reads only geometry: `LINE`, `ARC`, `CIRCLE`, `LWPOLYLINE` and 2D
+  `POLYLINE` with bulges.
+  - **Chaining.** Lines and arcs are chained end to end into closed loops.
+    Ends join within 0.01 mm.
+  - **Arcs.** Arcs and bulges become points within 0.02 mm of the true curve.
+  - **Units.** Units come from `$INSUNITS` (mm or inches), or the `units`
+    option when the file has none.
+  - **Parts.** Loops are grouped by nesting. A loop inside an outline is a
+    hole; a loop inside a hole starts a new part.
+  - **Ignored.** Text, dimensions and the `SHEET` layer are skipped with a
+    warning.
+  - **Refused, with the reason.** Open contours, branching ends, block
+    inserts (explode them first), splines and ellipses (convert them first),
+    3D polylines and binary DXF.
+
+  The result still goes through `validateCutProfile`. Exporting the workshop
+  parts and reading them back gives the same plan: 32 pierces and 11 921 mm of
+  cut.
+
+## Islands
+
+A part may sit inside another part's hole, nested there to save material.
+The validator accepts it when the island's outline neither crosses nor
+touches the hole. The planner cuts the island before the part around it, or
+the island would drop with the hole's slug. It refuses an island closer to
+its hole than one kerf, where the two cuts would merge. Other overlaps are
+still refused.
 
 ## Checking any program
 
@@ -143,7 +185,8 @@ credentials.
 
 ## Not covered
 
-Nesting, arcs other than full circles, common-line cutting, torch height
+Automatic nesting, arcs in the G-code other than full circles (DXF arcs
+become short lines), common-line cutting, torch height
 control, tip-up avoidance on rapids, bevel cutting, and material-specific cut
 charts. The output is a planning aid. A person checks the G-code against
 their own machine, torch and material before cutting. Plasma cutting needs

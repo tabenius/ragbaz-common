@@ -16,8 +16,9 @@
 // nearest-neighbour from the machine origin. Every point it emits is checked
 // against the sheet.
 //
-// What it does not do: nesting, arcs other than full circles, islands inside
-// holes, common-line cutting, torch height control, or any guarantee that a
+// Parts may sit inside another part's hole (islands); they are cut first.
+//
+// What it does not do: automatic nesting, arcs other than full circles, common-line cutting, torch height control, or any guarantee that a
 // machine, material or operator is safe. It is a planning aid; a person checks
 // the G-code on their machine.
 
@@ -93,6 +94,21 @@ function inside(pt, poly) {
     if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) c = !c;
   }
   return c;
+}
+
+function pointSegment(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+
+/** Smallest distance between two non-crossing polygons' outlines. */
+function polygonGap(a, b) {
+  let d = Infinity;
+  for (const [p, q] of [[a, b], [b, a]]) {
+    for (const pt of p) for (let i = 0; i < q.length; i++) d = Math.min(d, pointSegment(pt, q[i], q[(i + 1) % q.length]));
+  }
+  return d;
 }
 
 /** A circle as a polygon, for containment and crossing tests only. */
@@ -220,17 +236,32 @@ export function validateCutProfile(input) {
     if (x0 < 0 || y0 < 0 || x1 > mm(s.width, scale) || y1 > mm(s.height, scale)) fail(`Part ${p.id} does not fit on the sheet`);
     return Object.freeze({ id: p.id, outer, holes: Object.freeze(holes), bounds: [x0, y0, x1, y1] });
   });
-  // Parts may not overlap (bounding boxes: conservative, no nesting in holes).
+  // Parts may not overlap. A part may sit inside another part's hole (an
+  // island, nested to save material); then it is cut before that part.
+  const within = new Map();
+  const hasIn = (inner, hole) => !polygonsCross(contourPolygon(inner.outer), contourPolygon(hole))
+    && inside(contourPolygon(inner.outer)[0], contourPolygon(hole));
   for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
     const a = parts[i].bounds, b = parts[j].bounds;
-    if (a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) fail(`Parts ${parts[i].id} and ${parts[j].id} overlap`);
+    if (!(a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3])) continue;
+    const [pi, pj] = [parts[i], parts[j]];
+    if (pj.holes.some((h) => hasIn(pi, h))) within.set(pi.id, pj.id);
+    else if (pi.holes.some((h) => hasIn(pj, h))) within.set(pj.id, pi.id);
+    else fail(`Parts ${pi.id} and ${pj.id} overlap`);
   }
+  // A part can only be inside one other part's hole: the smallest such part wins.
+  const nested = parts.map((p) => (within.has(p.id) ? Object.freeze({ ...p, within: smallestContainer(p, parts, hasIn) }) : p));
   return Object.freeze({
     version: PROFILE_VERSION, title: input.title.trim(), units: input.units,
     material: Object.freeze({ name: m.name.trim(), thicknessMm: mm(m.thickness, scale) }),
     sheet: Object.freeze({ widthMm: mm(s.width, scale), heightMm: mm(s.height, scale) }),
-    parts: Object.freeze(parts),
+    parts: Object.freeze(nested),
   });
+}
+
+function smallestContainer(part, parts, hasIn) {
+  const area = (p) => (p.bounds[2] - p.bounds[0]) * (p.bounds[3] - p.bounds[1]);
+  return parts.filter((o) => o !== part && o.holes.some((h) => hasIn(part, h))).sort((x, y) => area(x) - area(y))[0].id;
 }
 
 // ── planning ───────────────────────────────────────────────────────────
@@ -315,12 +346,24 @@ export function planPlasmaCut(input, processInput) {
   const warnings = [];
   const t = profile.material.thicknessMm;
   let at = [0, 0];
+  // An island needs at least a kerf of clearance to its hole, or the two cuts merge.
+  const byId = new Map(profile.parts.map((p) => [p.id, p]));
+  for (const part of profile.parts) {
+    if (!part.within) continue;
+    const island = contourPolygon(part.outer);
+    const gap = Math.min(...byId.get(part.within).holes.map((h) => polygonGap(island, contourPolygon(h))));
+    if (gap < process.kerf) fail(`${part.id}: ${gap.toFixed(2)} mm from the edge of ${part.within}'s hole, under the ${process.kerf} mm kerf`);
+  }
   const remaining = [...profile.parts];
   const ordered = [];
   while (remaining.length) {
     // Nearest part (by its bounds' lower-left corner), ties by id: deterministic.
-    remaining.sort((a, b) => dist(at, [a.bounds[0], a.bounds[1]]) - dist(at, [b.bounds[0], b.bounds[1]]) || (a.id < b.id ? -1 : 1));
-    const part = remaining.shift();
+    // A part with an island still uncut in one of its holes waits for it, or
+    // the island would drop with the hole's slug.
+    const ready = remaining.filter((p) => !remaining.some((q) => q.within === p.id));
+    ready.sort((a, b) => dist(at, [a.bounds[0], a.bounds[1]]) - dist(at, [b.bounds[0], b.bounds[1]]) || (a.id < b.id ? -1 : 1));
+    const part = ready[0];
+    remaining.splice(remaining.indexOf(part), 1);
     const holes = part.holes.map((h, i) => {
       if (h.kind === 'circle' && 2 * h.radius < 1.5 * t) warnings.push(`${part.id}: hole ${i} is ${(2 * h.radius).toFixed(1)} mm across, under 1.5× the ${t} mm material; expect a tapered hole, or drill it`);
       return planContour(h, 'hole', process, profile.sheet, `${part.id} hole ${i}`);
