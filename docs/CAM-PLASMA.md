@@ -76,6 +76,21 @@ pierce height, which may not exceed the safe height.
   dwell, full circles as G2/G3 with I/J, and numbers to 3 decimals. Comments
   are plain ASCII without parentheses or semicolons, so a title cannot inject
   a command. Z never goes below the cut height.
+- **Arc fitting.** `toolpathGcode(tp, { arcTolerance })` replaces runs of four
+  or more points that lie on one circle with G2/G3 arcs. This covers arcs
+  and bulges imported from DXF. `arcTolerance` is in mm, defaults to 0.02,
+  and 0 turns fitting off.
+  - **Accuracy.** Every point, and every chord's sagitta, must be within the
+    tolerance of the circle, so the path never moves by more than that. A
+    coarse polygon stays lines.
+  - **Shape of a run.** It must turn one way, by at least 5° and less than a
+    full turn, with a radius up to 5 m.
+  - **Closing exactly.** The centre is put on the perpendicular bisector of
+    the arc's end points, so start and end radii agree up to the G-code's
+    rounding (0.002 mm). That is well inside LinuxCNC's and Grbl's arc checks.
+  - **Example.** A rounded DXF plate drops from 158 to 62 lines with the same
+    cut. The simulator chords arcs itself, so it shows no time gain; a real
+    controller does slow down on long runs of tiny segments.
 - `toolpathSvg(tp)`: the sheet, the cuts (outer contours blue, holes red), lead-ins, dashed
   rapids, pierce points and the cut order. Text is escaped.
 - `toolpathSummary(tp)`: parts, pierces, cut and rapid length, and a time estimate.
@@ -209,8 +224,8 @@ credentials.
 
 ## Not covered
 
-Automatic nesting, arcs in the G-code other than full circles (DXF arcs
-become short lines), common-line cutting, torch height
+Automatic nesting, arc-aware kerf offsetting (arcs are offset as short
+lines and refitted in the G-code), common-line cutting, torch height
 control, tip-up avoidance on rapids, bevel cutting, and material-specific cut
 charts. The output is a planning aid. A person checks the G-code against
 their own machine, torch and material before cutting. Plasma cutting needs

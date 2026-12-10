@@ -429,6 +429,80 @@ export function toolpathSummary(tp) {
   return { parts: tp.parts.length, pierces, cutLengthMm: r1(cut), rapidLengthMm: r1(rapid), estimatedSeconds: Math.round(seconds), warnings: [...tp.warnings] };
 }
 
+// ── arc fitting ────────────────────────────────────────────────────────
+
+const ARC_MAX_RADIUS_MM = 5000;
+const ARC_MIN_SWEEP = Math.PI / 36; // 5°: shallower runs stay lines
+
+/**
+ * The circle a run of points pts[i..j] lies on, if it lies on one within
+ * `tolerance`: the centre is the circumcentre of the run's ends and middle,
+ * projected onto the perpendicular bisector of its ends, so the start and
+ * end radii are equal exactly. Every point must be within `tolerance` of the
+ * circle, every chord's sagitta too, and the run must turn one way, by at
+ * least 5° and less than a full turn. Returns {center, cw} or null.
+ */
+function arcThrough(pts, i, j, tolerance) {
+  const a = pts[i], b = pts[(i + j) >> 1], c = pts[j];
+  const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+  if (Math.abs(d) < 1e-12) return null;
+  const sq = (p) => p[0] * p[0] + p[1] * p[1];
+  let center = [
+    (sq(a) * (b[1] - c[1]) + sq(b) * (c[1] - a[1]) + sq(c) * (a[1] - b[1])) / d,
+    (sq(a) * (c[0] - b[0]) + sq(b) * (a[0] - c[0]) + sq(c) * (b[0] - a[0])) / d,
+  ];
+  const mid = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
+  const chord = dist(a, c);
+  if (chord > 1e-9) {
+    const n = [-(c[1] - a[1]) / chord, (c[0] - a[0]) / chord];
+    const t = (center[0] - mid[0]) * n[0] + (center[1] - mid[1]) * n[1];
+    center = [mid[0] + n[0] * t, mid[1] + n[1] * t];
+  }
+  const r = dist(center, a);
+  if (!(r > tolerance) || r > ARC_MAX_RADIUS_MM) return null;
+  let sweep = 0, sign = 0;
+  for (let k = i; k <= j; k++) {
+    if (Math.abs(dist(center, pts[k]) - r) > tolerance) return null;
+    if (k === j) break;
+    const u = [pts[k][0] - center[0], pts[k][1] - center[1]], v = [pts[k + 1][0] - center[0], pts[k + 1][1] - center[1]];
+    const step = Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]);
+    if (Math.abs(step) < 1e-9 || Math.abs(step) > Math.PI / 4) return null;
+    if (sign && Math.sign(step) !== sign) return null;
+    sign = Math.sign(step);
+    sweep += step;
+    const half = dist(pts[k], pts[k + 1]) / 2;
+    if (r - Math.sqrt(Math.max(0, r * r - half * half)) > tolerance) return null;
+  }
+  if (Math.abs(sweep) < ARC_MIN_SWEEP || Math.abs(sweep) >= 2 * Math.PI - 1e-6) return null;
+  return { center, cw: sign < 0 };
+}
+
+/**
+ * Replace runs of at least four points that lie on one circle with arcs.
+ * `pts` is an open polyline whose first point is where the tool already is.
+ * Returns segments [{to}] for lines and [{to, center, cw}] for arcs; the
+ * end points are the input points, so the path never moves by more than
+ * `tolerance`.
+ */
+export function fitArcs(pts, tolerance = 0.02) {
+  if (!(tolerance >= 0 && tolerance <= 0.1)) fail('Arc tolerance is between 0 and 0.1 mm');
+  const out = [];
+  let i = 0;
+  while (i < pts.length - 1) {
+    let best = null, bestJ = -1;
+    if (tolerance > 0) {
+      for (let j = i + 3; j < pts.length && j <= i + 720; j++) {
+        const arc = arcThrough(pts, i, j, tolerance);
+        if (!arc) { if (best) break; else continue; }
+        best = arc; bestJ = j;
+      }
+    }
+    if (best) { out.push({ to: pts[bestJ], center: best.center, cw: best.cw }); i = bestJ; }
+    else { out.push({ to: pts[i + 1] }); i++; }
+  }
+  return out;
+}
+
 const DIALECTS = {
   // LinuxCNC (and QtPlasmaC-compatible basics): M3 $0 S1 is QtPlasmaC's torch.
   linuxcnc: { preamble: ['G21', 'G90', 'G17', 'G40', 'G49', 'G64 P0.05'], on: 'M3 $0 S1', off: 'M5 $0', end: 'M2', dwell: (s) => `G4 P${s}` },
@@ -438,8 +512,12 @@ const DIALECTS = {
 /** A G-code comment: only plain printable ASCII, no parentheses or semicolons. */
 const comment = (s) => `(${String(s).replace(/[^\x20-\x7e]/g, '?').replace(/[();]/g, ' ').slice(0, 100)})`;
 
-/** Deterministic G-code for a planned toolpath. Millimetres, absolute. */
-export function toolpathGcode(tp, { dialect = 'linuxcnc' } = {}) {
+/**
+ * Deterministic G-code for a planned toolpath. Millimetres, absolute. With
+ * `arcTolerance` (mm, default 0.02; 0 turns it off), runs of points on one
+ * circle, such as arcs imported from DXF, become G2/G3 arcs.
+ */
+export function toolpathGcode(tp, { dialect = 'linuxcnc', arcTolerance = 0.02 } = {}) {
   if (tp?.version !== TOOLPATH_VERSION) fail('Expected a ragbaz.toolpath/1 document');
   const d = DIALECTS[dialect];
   if (!d) fail('Dialect is linuxcnc or grbl');
@@ -463,8 +541,12 @@ export function toolpathGcode(tp, { dialect = 'linuxcnc' } = {}) {
         const [i, j] = [c.center[0] - c.start[0], c.center[1] - c.start[1]];
         lines.push(`${c.direction === 'cw' ? 'G2' : 'G3'} ${xy(c.start)} I${f(i)} J${f(j)}`);
       } else {
-        for (const pt of c.path.slice(1)) lines.push(`G1 ${xy(pt)}`);
-        lines.push(`G1 ${xy(c.start)}`);
+        let from = c.start;
+        for (const seg of fitArcs([...c.path, c.start], arcTolerance)) {
+          if (seg.center) lines.push(`${seg.cw ? 'G2' : 'G3'} ${xy(seg.to)} I${f(seg.center[0] - from[0])} J${f(seg.center[1] - from[1])}`);
+          else lines.push(`G1 ${xy(seg.to)}`);
+          from = seg.to;
+        }
       }
       lines.push(d.off, `G0 Z${f(p.safeHeight)}`);
     }

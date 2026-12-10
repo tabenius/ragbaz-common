@@ -30,12 +30,15 @@ const fixture = '# Portable fixture\n\nExact **åäö** words.\n\n| A | B |\n|--
 // and its Markdoc tag) and by 13 655 bytes here (cam/plasma.js and the
 // cut-plan branch of visualizations.js, plus 76 bytes of minifier renaming in
 // unchanged modules), per the esbuild metafile of each build.
+// Re-frozen for G-code arc fitting in cam/plasma.js: against fb7d52d the
+// non-script bytes are identical and the runtime grew by 19 bytes, all in
+// cam/plasma.js (the arc fitter itself is tree-shaken out of the reader).
 const expected = {
-  'markdoc-ragbaz-sci-tufte': '3f6de28c20de8f3926c4de677688eb272cc5c5f597ad6314086cf811bdca1892',
-  heartfulness: 'f261721e89b656230d6aea4d4369a9239a1a6b0b4233b486743a00fb96fdf8be',
-  'aether-prima-materia': '0fa0977a976789b446da8ed839ff35e502ccf1d76d5d90f37e52e43a34ff9d26',
-  'aether-sun-and-moon': 'e28ac90fc23bfdc688379f81ce28cab0e198f04732372a177c2c02f9097fe777',
-  'aether-blackening': 'bd28a669627c1b7875cc86c96c02890d5f43d383156363ea3d5a58ff2a11fdf2',
+  'markdoc-ragbaz-sci-tufte': '31882fe0c5af890521e506b3cb737278ac3c10daf87276a924ac50b676d963f6',
+  heartfulness: 'cd79da1962cd7deb79b44f41172e014b22b297c6233a6c8dbb3cb22c3b2dc1e3',
+  'aether-prima-materia': 'cd31895f2ffd639c7b0805d273a76fe80405adad55e577bc8c341f41b75267fa',
+  'aether-sun-and-moon': '645e2ed10b9986d198ced7efb5bc34ccb3274c30807a07e1702238335f7d3719',
+  'aether-blackening': 'c2bd329a87e2bc2409d42ec84f65e788a69113de56acb73cb6277ea70d327440',
 };
 const base = JSON.parse(await readFile(new URL('../demo/markdoc-ragbaz/registry.json', import.meta.url), 'utf8'));
 

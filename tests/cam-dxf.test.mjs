@@ -85,3 +85,48 @@ test('polyline bulges become arcs within the chord tolerance', () => {
   const xs = pts.map(([x]) => x);
   assert.ok(Math.abs(Math.max(...xs) - 70) < 0.03 && Math.abs(Math.min(...xs) - 10) < 0.03);
 });
+
+test('arc fitting turns imported arcs back into G2/G3 without moving the path', async () => {
+  const { fitArcs, toolpathGcode } = await import('../src/cam/plasma.js');
+  const { checkGcode } = await import('../src/cam/gcode.js');
+  // Points on a quarter circle, 1° apart, become one counter-clockwise arc.
+  const quarter = Array.from({ length: 91 }, (_, k) => [50 + 20 * Math.cos((k * Math.PI) / 180), 50 + 20 * Math.sin((k * Math.PI) / 180)]);
+  const segs = fitArcs(quarter);
+  assert.equal(segs.length, 1);
+  assert.equal(segs[0].cw, false);
+  assert.ok(Math.hypot(segs[0].center[0] - 50, segs[0].center[1] - 50) < 1e-6);
+  assert.equal(fitArcs([...quarter].reverse())[0].cw, true);
+  // Corners, straight runs and zig-zags stay lines.
+  assert.equal(fitArcs([[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]).every((s) => !s.center), true);
+  assert.equal(fitArcs([[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]]).every((s) => !s.center), true);
+  assert.equal(fitArcs([[0, 0], [1, 0.5], [2, 0], [3, 0.5], [4, 0], [5, 0.5]]).every((s) => !s.center), true);
+  assert.equal(fitArcs(quarter, 0).length, 90, 'tolerance 0 turns fitting off');
+  // Coarse chords (10°, 0.08 mm off the arc) would move the path: they stay lines.
+  const coarse = quarter.filter((_, k) => k % 10 === 0);
+  assert.ok(fitArcs(coarse).every((s) => !s.center));
+  assert.throws(() => fitArcs(quarter, 1), /between 0 and 0.1/);
+
+  // A rounded plate from DXF: the program is shorter, the cut is the same, and every arc closes.
+  const b = 0.41421356;
+  const lw = ['0', 'LWPOLYLINE', '8', '0', '90', '8', '70', '1',
+    ...[[20, 10, 0], [160, 10, b], [170, 20, 0], [170, 80, b], [160, 90, 0], [20, 90, b], [10, 80, 0], [10, 20, b]]
+      .flatMap(([x, y, bulge]) => ['10', String(x), '20', String(y), '42', String(bulge)])];
+  const { profile: plate } = dxfToProfile(dxf([lw, circle(40, 50, 6)]), { ...opts, material: { name: 'S235', thickness: 6 } });
+  const tp = planPlasmaCut(plate, process);
+  const chords = toolpathGcode(tp, { arcTolerance: 0 }), arcs = toolpathGcode(tp);
+  assert.ok(arcs.split('\n').length < chords.split('\n').length / 2);
+  assert.equal((arcs.match(/^G[23] /gm) || []).length, 5, 'four corners and the hole');
+  const machine = { width: 1250, height: 1250, zMin: 0, zMax: 60, maxFeed: 8000, rapid: 12000, accel: 1500 };
+  const [ca, cc] = [checkGcode(arcs, machine), checkGcode(chords, machine)];
+  assert.ok(ca.ok && cc.ok, ca.errors.join());
+  assert.ok(Math.abs(ca.cutLengthMm - cc.cutLengthMm) < 0.2);
+  let pos = null;
+  for (const lineText of arcs.split('\n')) {
+    const w = Object.fromEntries([...lineText.matchAll(/([XYIJ])(-?[\d.]+)/g)].map((m) => [m[1], Number(m[2])]));
+    if (/^G[23] /.test(lineText)) {
+      const c = [pos[0] + w.I, pos[1] + w.J];
+      assert.ok(Math.abs(Math.hypot(pos[0] - c[0], pos[1] - c[1]) - Math.hypot(w.X - c[0], w.Y - c[1])) < 0.002, lineText);
+    }
+    if ('X' in w) pos = [w.X, w.Y];
+  }
+});
