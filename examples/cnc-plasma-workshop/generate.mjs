@@ -9,6 +9,10 @@
 // simulation, not an engineering drawing or a safety approval.
 import { writeFile } from 'node:fs/promises';
 import { validateGeometryDocument } from '../../src/content/geometry3d.js';
+import { planPlasmaCut, toolpathGcode, toolpathSummary } from '../../src/cam/plasma.js';
+import { checkGcode } from '../../src/cam/gcode.js';
+import { createCamJob } from '../../src/cam/job.js';
+import { profile as camProfile, process as camProcess, machine as camMachine } from './cam/parts.mjs';
 
 const C = {
   wall: '#c9c3b8', floor: '#8f8a80', steel: '#5f6b73', frame: '#3d4b55', water: '#3f7fb3',
@@ -159,6 +163,55 @@ ${JSON.stringify(doc)}
 `;
 }).join('\n');
 
+// CAM: the table's own parts, planned, checked and bound into a job.
+const camPlan = planPlasmaCut(camProfile, camProcess);
+const { job: camJob } = await createCamJob(camPlan, { machine: camMachine });
+const camSummary = toolpathSummary(camPlan);
+const minSec = (s) => `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
+const pct = (f) => `${(f * 100).toFixed(1)} %`;
+const feedRows = [1600, 3000, 5000, 8000].map((feedRate) => {
+  const c = checkGcode(toolpathGcode(planPlasmaCut(camProfile, { ...camProcess, feedRate })), camMachine);
+  return `| ${feedRate} | ${minSec(c.estimatedSeconds)} | ${pct(c.cutAtFeedFraction)} |`;
+}).join('\n');
+const camSection = `## CAM: cutting the table's own parts
+
+The first job is the cutter itself. ${camSummary.parts} steel parts for the
+gantry, the Z axis, the corners and the interlocking water-table slats are
+nested on one ${camProfile.sheet.width} × ${camProfile.sheet.height} mm sheet of
+${camProfile.material.thickness} mm ${camProfile.material.name}. They are planned
+with \`@ragbaz/common/cam/plasma\`:
+
+- the cut is offset by half of a ${camProcess.kerf} mm kerf;
+- holes are cut before outlines;
+- every cut starts on the scrap side.
+
+The program is then simulated on alternative A's
+${camMachine.width / 1000} m table with \`@ragbaz/common/cam/gcode\`. A job shop
+can cut the first sheet from the same program before the table exists.
+
+| Plan | Value |
+| --- | --- |
+| Pierces | ${camSummary.pierces} |
+| Cut length | ${(camSummary.cutLengthMm / 1000).toFixed(1)} m |
+| Simulated time at ${camProcess.feedRate} mm/min | ${minSec(camJob.check.estimatedSeconds)} |
+| Cut at programmed feed | ${pct(camJob.check.cutAtFeedFraction)} |
+| Program SHA-256 | \`${camJob.gcode.sha256.slice(0, 16)}…\` |
+
+The feed study holds the parts fixed and raises the feed, as for thinner
+material. The time falls, but more of the cut slows down in corners, where
+plasma leaves dross:
+
+| Feed (mm/min) | Simulated time | Cut at feed |
+| ---: | ---: | ---: |
+${feedRows}
+
+AI may draft the part profiles, but the planner, the G-code check and the job
+hash are deterministic gates it cannot change. As an opt-in, the job can become
+an Ephor-held action that a named person approves in Dash before the program
+is loaded. That is designed, not yet wired; see \`docs/CAM-PLASMA.md\`.
+These figures are planning assumptions, not a cut chart.
+`;
+
 const document = `---
 schema: ragbaz.document/1
 document:
@@ -194,6 +247,7 @@ ${sections}
 | Space cost | own garage | rented unit | industrial lease |
 | Supply upgrade | often none | 25 A three-phase outlet | 63 A feed, permit for drainage |
 
+${camSection}
 ## Breaking even fast: 10 000 SEK within 6 months
 
 A complete cutter costs more than 10 000 SEK. The fast path is to recover the

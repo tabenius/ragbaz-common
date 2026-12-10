@@ -83,6 +83,47 @@ laser; plasma makes the steel parts around them (flanges, supports, brackets).
 | Space cost | own garage | rented unit | industrial lease |
 | Supply upgrade | often none | 25 A three-phase outlet | 63 A feed, permit for drainage |
 
+## CAM: cutting the table's own parts
+
+The first job is the cutter itself. 12 steel parts for the
+gantry, the Z axis, the corners and the interlocking water-table slats are
+nested on one 1000 × 500 mm sheet of
+6 mm S235 steel. They are planned
+with `@ragbaz/common/cam/plasma`:
+
+- the cut is offset by half of a 1.5 mm kerf;
+- holes are cut before outlines;
+- every cut starts on the scrap side.
+
+The program is then simulated on alternative A's
+1.25 m table with `@ragbaz/common/cam/gcode`. A job shop
+can cut the first sheet from the same program before the table exists.
+
+| Plan | Value |
+| --- | --- |
+| Pierces | 32 |
+| Cut length | 11.9 m |
+| Simulated time at 1600 mm/min | 8 min 30 s |
+| Cut at programmed feed | 99.4 % |
+| Program SHA-256 | `fcbf7e78f6e4d1b3…` |
+
+The feed study holds the parts fixed and raises the feed, as for thinner
+material. The time falls, but more of the cut slows down in corners, where
+plasma leaves dross:
+
+| Feed (mm/min) | Simulated time | Cut at feed |
+| ---: | ---: | ---: |
+| 1600 | 8 min 30 s | 99.4 % |
+| 3000 | 5 min 05 s | 97.1 % |
+| 5000 | 3 min 35 s | 91.7 % |
+| 8000 | 2 min 48 s | 81.1 % |
+
+AI may draft the part profiles, but the planner, the G-code check and the job
+hash are deterministic gates it cannot change. As an opt-in, the job can become
+an Ephor-held action that a named person approves in Dash before the program
+is loaded. That is designed, not yet wired; see `docs/CAM-PLASMA.md`.
+These figures are planning assumptions, not a cut chart.
+
 ## Breaking even fast: 10 000 SEK within 6 months
 
 A complete cutter costs more than 10 000 SEK. The fast path is to recover the

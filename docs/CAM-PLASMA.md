@@ -80,6 +80,67 @@ pierce height, which may not exceed the safe height.
   rapids, pierce points and the cut order. Text is escaped.
 - `toolpathSummary(tp)`: parts, pierces, cut and rapid length, and a time estimate.
 
+## Checking any program
+
+`src/cam/gcode.js` (`@ragbaz/common/cam/gcode`) checks and simulates a
+G-code program on a described machine: `checkGcode(text, machine)`. It reads
+any program, not only ours, so G-code written by a person, an AI or another
+CAM system faces the same checks before anyone trusts it.
+
+`machine` is `{width, height, zMin, zMax, maxFeed, rapid, accel}`, in mm,
+mm/min and mm/s². Unknown fields, such as a serial port, are refused: the
+module never talks to a machine.
+
+- **Vocabulary.** G0–G3 (arcs by I/J in the XY plane), G4 P (seconds), G17,
+  G20/G21, G40, G49, G64, G90, M3/M5 (with LinuxCNC's `$0`), M2/M30, F, S, N,
+  and `( )` or `;` comments. Everything else is an error, not a guess:
+  relative mode, offsets (G92, G53), homing (G28), R arcs, helical arcs,
+  other M codes, `#` variables, `[ ]` expressions and O-word subroutines.
+  Input is capped at 4 MiB, 200 000 lines and 256 characters per line.
+- **Rules.** Every move stays inside the envelope, including where an arc bulges
+  past its end points. There is no rapid with the torch on, and no program
+  ends with the torch on. Units are set before the first move and a feed
+  before the first G1–G3. A feed above the machine's maximum is an error.
+  Arcs must close within 0.05 mm. A missing pierce dwell, a missing program
+  end and a program that never lights the torch are warnings.
+- **Simulation.** It uses a constant-acceleration planner, with
+  junction-deviation cornering (0.05 mm) and forward and backward passes over
+  the moves, stopping at every torch change, dwell and rapid. It reports time,
+  cut length (XY travel with the torch on), rapid length (with Z moves),
+  bounds and `cutAtFeedFraction`, the share of the cut run at 95 % or more of
+  the programmed feed. Plasma leaves dross where it slows down, so a low
+  fraction is a quality warning as well as a time one. It is a model; a real
+  controller's look-ahead differs in detail.
+
+The workshop's feed study, run on the simulated table with 1500 mm/s²
+acceleration, shows the trade-off:
+
+| Feed (mm/min) | Time | Cut at feed |
+|---:|---:|---:|
+| 1600 | 8 min 30 s | 99.4 % |
+| 3000 | 5 min 5 s | 97.1 % |
+| 5000 | 3 min 35 s | 91.7 % |
+| 8000 | 2 min 48 s | 81.1 % |
+
+## Jobs: what an approval names
+
+`src/cam/job.js` (`@ragbaz/common/cam/job`):
+
+- `createCamJob(toolpath, {machine, dialect})` generates the program and
+  checks it on the machine, then returns `{job, gcode}`. It refuses to create a
+  job whose program fails the check, so nobody is asked to approve a broken
+  program. The `ragbaz.cam-job/1` record carries:
+  - the SHA-256 of the exact G-code bytes;
+  - the SHA-256 of the canonical toolpath;
+  - the machine, the material, and the plan and check summaries.
+- `verifyCamJob(job, gcode)` recomputes the hash and reruns the check on the
+  job's machine, and returns reasons instead of throwing.
+
+An approval names `job.gcode.sha256`, and the loader verifies before it runs.
+So an approval does not carry over to different bytes, to a different
+machine, or to a program that would now fail the check. A job carries no
+credentials.
+
 ## Not covered
 
 Nesting, arcs other than full circles, common-line cutting, torch height
@@ -99,12 +160,16 @@ trusted:
 2. **Plan.** `planPlasmaCut` is deterministic. The agent cannot change kerf
    rules, the cut order or the envelope checks, only the inputs.
 3. **Review.** A person reads the SVG preview, the summary and the warnings.
-4. **Approve (opt-in, flagship; designed, not yet wired).** With Ephor oversight
-   enabled, sending a
-   program to a machine becomes a *held action*. The hold carries the toolpath
-   hash, the summary and the warnings, and a named reviewer decides it in Dash
-   (`oversight.decide`). The decision goes through the instance's own gateway;
-   Dash never talks to the machine or to Ephor directly. Without the opt-in, a
-   person loads the `.ngc` file by hand as usual.
+4. **Check.** `checkGcode` simulates the program on the machine, and
+   `createCamJob` binds the exact bytes by SHA-256. Hand-written or
+   AI-written G-code goes through the same check.
+5. **Approve (opt-in, flagship; designed, not yet wired).** With Ephor
+   oversight enabled, sending a program to a machine becomes a *held action*.
+   The hold carries the `ragbaz.cam-job/1` record (the program hash, the
+   summaries and the warnings), and a named reviewer decides it in Dash
+   (`oversight.decide`). The decision goes through the instance's own
+   gateway; Dash never talks to the machine or to Ephor directly. The
+   machine-side loader runs `verifyCamJob` before it starts the program.
+   Without the opt-in, a person loads the `.ngc` file by hand as usual.
 
-Nothing in this module calls a model, a network or a machine.
+Nothing in these modules calls a model, a network or a machine.

@@ -1,8 +1,50 @@
 {
-  "parts": 12,
-  "pierces": 32,
-  "cutLengthMm": 11921,
-  "rapidLengthMm": 3558,
-  "estimatedSeconds": 516,
-  "warnings": []
+  "plan": {
+    "parts": 12,
+    "pierces": 32,
+    "cutLengthMm": 11921,
+    "rapidLengthMm": 3558,
+    "estimatedSeconds": 516,
+    "warnings": []
+  },
+  "check": {
+    "ok": true,
+    "errors": 0,
+    "warnings": [],
+    "pierces": 32,
+    "cutLengthMm": 11921,
+    "estimatedSeconds": 510,
+    "cutAtFeedFraction": 0.994,
+    "bounds": [
+      0,
+      0,
+      1.5,
+      960.75,
+      430.75,
+      25
+    ]
+  },
+  "gcodeSha256": "fcbf7e78f6e4d1b35b4ec72fd98155fca8bbd83237fbe6c81d96b4990b7e6cdc",
+  "feedStudy": [
+    {
+      "feedRate": 1600,
+      "estimatedSeconds": 510,
+      "cutAtFeedFraction": 0.994
+    },
+    {
+      "feedRate": 3000,
+      "estimatedSeconds": 305,
+      "cutAtFeedFraction": 0.971
+    },
+    {
+      "feedRate": 5000,
+      "estimatedSeconds": 215,
+      "cutAtFeedFraction": 0.917
+    },
+    {
+      "feedRate": 8000,
+      "estimatedSeconds": 168,
+      "cutAtFeedFraction": 0.811
+    }
+  ]
 }
