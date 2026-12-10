@@ -22,12 +22,20 @@ const fixture = '# Portable fixture\n\nExact **åäö** words.\n\n| A | B |\n|--
 // output and authored source against the exact preceding main commit.
 // Candidate fingerprints from CI 46711705073 after the engine split.
 // A separate CI step must establish non-script equivalence to f6c8f39.
+// Re-frozen 2026-12-10 for the product-card tag (#45, d087223) and the
+// cut-plan visualization profile (src/cam/plasma.js). All five outputs were
+// rebuilt at 6c50de9 (last green main, reproducing the previous fingerprints),
+// d6b1ec8 and this branch: outside <script> elements they are byte-identical
+// in every theme. The runtime grew by 3 693 bytes on main (widgets/product.js
+// and its Markdoc tag) and by 13 655 bytes here (cam/plasma.js and the
+// cut-plan branch of visualizations.js, plus 76 bytes of minifier renaming in
+// unchanged modules), per the esbuild metafile of each build.
 const expected = {
-  'markdoc-ragbaz-sci-tufte': '03267460b86973d64fb1bf80188e43c8d6379eccf42a3a9d09664b76cda16ae2',
-  heartfulness: '7a074f6f25885b0c199a53c084df671ad9809f5a1cb45509afeefe11d884f133',
-  'aether-prima-materia': '926260fe01a2a80796b8e8446d649ef2e3b6b70d17a14e779e1371ccae443be5',
-  'aether-sun-and-moon': 'caa18621508ea02289894ee50043558dd9a54437f98066399921609feba831da',
-  'aether-blackening': '63090c7b75e7a9b21f9c9767f58548a2c4b7fc6bc814b19671ffdaf2e2163443',
+  'markdoc-ragbaz-sci-tufte': '3f6de28c20de8f3926c4de677688eb272cc5c5f597ad6314086cf811bdca1892',
+  heartfulness: 'f261721e89b656230d6aea4d4369a9239a1a6b0b4233b486743a00fb96fdf8be',
+  'aether-prima-materia': '0fa0977a976789b446da8ed839ff35e502ccf1d76d5d90f37e52e43a34ff9d26',
+  'aether-sun-and-moon': 'e28ac90fc23bfdc688379f81ce28cab0e198f04732372a177c2c02f9097fe777',
+  'aether-blackening': 'bd28a669627c1b7875cc86c96c02890d5f43d383156363ea3d5a58ff2a11fdf2',
 };
 const base = JSON.parse(await readFile(new URL('../demo/markdoc-ragbaz/registry.json', import.meta.url), 'utf8'));
 
