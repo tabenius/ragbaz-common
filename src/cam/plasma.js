@@ -102,6 +102,17 @@ function pointSegment(p, a, b) {
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 }
 
+/** Smallest distance from segment a→b to a polygon's outline (0 if they cross). */
+function segmentPolygonGap(a, b, poly) {
+  let d = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    if (segmentsCross(a, b, p, q)) return 0;
+    d = Math.min(d, pointSegment(a, p, q), pointSegment(b, p, q), pointSegment(p, a, b), pointSegment(q, a, b));
+  }
+  return d;
+}
+
 /** Smallest distance between two non-crossing polygons' outlines. */
 function polygonGap(a, b) {
   let d = Infinity;
@@ -386,6 +397,21 @@ export function planPlasmaCut(input, processInput) {
       ? [c.leadFrom, [c.center[0] - c.radius, c.center[1] - c.radius], [c.center[0] + c.radius, c.center[1] + c.radius]]
       : [c.leadFrom, ...c.path];
     if (pts.some(([x, y]) => x < -EPS || y < -EPS || x > W + EPS || y > H + EPS)) fail(`${part}: the kerf-compensated cut or its lead-in leaves the sheet`);
+  }
+  // Lead-ins must stay in scrap: never inside another part's material, and
+  // at least one kerf from its outline (its cut is offset half a kerf out).
+  const shapes = profile.parts.map((p) => ({ id: p.id, bounds: p.bounds, outer: contourPolygon(p.outer), holes: p.holes.map(contourPolygon) }));
+  for (const { part, contours } of ordered) for (const c of contours) {
+    const [a, b] = [c.leadFrom, c.start];
+    for (const other of shapes) {
+      if (other.id === part) continue;
+      const [x0, y0, x1, y1] = other.bounds, m = process.kerf + process.leadIn;
+      if (a[0] < x0 - m || a[0] > x1 + m || a[1] < y0 - m || a[1] > y1 + m) continue;
+      const inMaterial = inside(a, other.outer) && !other.holes.some((h) => inside(a, h));
+      const near = segmentPolygonGap(a, b, other.outer) < process.kerf
+        || other.holes.some((h) => inside(a, other.outer) && segmentPolygonGap(a, b, h) < process.kerf);
+      if (inMaterial || near) fail(`${part}: a lead-in reaches ${other.id}; leave more gap between parts than the lead-in plus the kerf`);
+    }
   }
   const round = (v) => Math.round(v * 1e4) / 1e4;
   const freezePt = ([x, y]) => Object.freeze([round(x), round(y)]);

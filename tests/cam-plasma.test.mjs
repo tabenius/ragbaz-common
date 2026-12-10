@@ -142,6 +142,18 @@ test('an island closer to its hole than the kerf is refused', () => {
   ] });
   assert.equal(validateCutProfile(p).parts.find((x) => x.id === 'disc').within, 'frame');
   assert.throws(() => planPlasmaCut(p, process), /under the 1.5 mm kerf/);
-  const ok = { ...p, parts: [p.parts[0], { id: 'disc', contours: [{ circle: [110, 110, 47] }] }] };
+  // 3 mm of clearance is above the kerf, but the 4 mm lead-in would pierce the frame.
+  const tight = { ...p, parts: [p.parts[0], { id: 'disc', contours: [{ circle: [110, 110, 47] }] }] };
+  assert.throws(() => planPlasmaCut(tight, process), /lead-in reaches frame/);
+  const ok = { ...p, parts: [p.parts[0], { id: 'disc', contours: [{ circle: [110, 110, 40] }] }] };
   assert.deepEqual(planPlasmaCut(ok, process).parts.map((x) => x.id), ['disc', 'frame']);
+});
+
+test('lead-ins may not reach a neighbouring part', () => {
+  const close = (gapMm) => plate({ sheet: { width: 300, height: 200 }, parts: [
+    { id: 'a', at: [10, 10], contours: [{ points: [[0, 0], [100, 0], [100, 50], [0, 50]] }] },
+    { id: 'b', at: [10, 60 + gapMm], contours: [{ points: [[0, 0], [100, 0], [100, 50], [0, 50]] }] },
+  ] });
+  assert.throws(() => planPlasmaCut(close(3), process), /lead-in reaches/);
+  assert.ok(planPlasmaCut(close(8), process));
 });
