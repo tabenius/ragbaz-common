@@ -183,7 +183,9 @@ with \`@ragbaz/common/cam/plasma\`:
 
 - the cut is offset by half of a ${camProcess.kerf} mm kerf;
 - holes are cut before outlines;
-- every cut starts on the scrap side.
+- every cut starts on the scrap side;
+- each outline ends facing the next part, so the torch does not travel back
+  over a part that may have tipped up.
 
 The program is then simulated on alternative A's
 ${camMachine.width / 1000} m table with \`@ragbaz/common/cam/gcode\`. A job shop
@@ -196,6 +198,7 @@ ${JSON.stringify({ profile: camProfile, process: camProcess })}
 | Plan | Value |
 | --- | --- |
 | Pierces | ${camSummary.pierces} |
+| Rapids over cut parts (raised to ${camProcess.clearHeight} mm) | ${camSummary.rapidsOverCut} |
 | Cut length | ${(camSummary.cutLengthMm / 1000).toFixed(1)} m |
 | Simulated time at ${camProcess.feedRate} mm/min | ${minSec(camJob.check.estimatedSeconds)} |
 | Cut at programmed feed | ${pct(camJob.check.cutAtFeedFraction)} |

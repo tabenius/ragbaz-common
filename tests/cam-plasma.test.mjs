@@ -157,3 +157,48 @@ test('lead-ins may not reach a neighbouring part', () => {
   assert.throws(() => planPlasmaCut(close(3), process), /lead-in reaches/);
   assert.ok(planPlasmaCut(close(8), process));
 });
+
+// Tip-ups: a cut part can tilt up and catch the torch on a rapid over it.
+const box = (id, at, w = 100, h = 20) => ({ id, at, contours: [{ points: [[0, 0], [w, 0], [w, h], [0, h]] }] });
+const sheetOf = (parts) => ({ version: 'ragbaz.cut-profile/1', title: 'Tip-up', units: 'mm', material: { name: 'S235', thickness: 3 }, sheet: { width: 400, height: 400 }, parts });
+
+test('an outer cut ends facing the next part, so the rapid leaves it', () => {
+  const tp = planPlasmaCut(sheetOf([box('low', [10, 10]), box('high', [10, 60])]), process);
+  assert.deepEqual(tp.parts.map((p) => p.id), ['low', 'high']);
+  const [low, high] = tp.parts.map((p) => p.contours.at(-1));
+  assert.equal(low.start[1], 30.75, 'low starts on its top edge, facing high');
+  assert.equal(high.start[1], 59.25, 'the last part starts facing home');
+  assert.ok(tp.parts.every((p) => p.contours.every((c) => !('rapidOver' in c))));
+  assert.equal(toolpathSummary(tp).rapidsOverCut, 0);
+  assert.ok(!tp.warnings.some((w) => /rapid/.test(w)));
+});
+
+test('a rapid over a cut part is marked, warned about and lifted to the clear height', async () => {
+  // The workshop sheet: nearest-first goes up each column of slats, then back
+  // down past them to the next row, so two rapids cannot avoid cut parts.
+  const ws = await import('../examples/cnc-plasma-workshop/cam/parts.mjs');
+  const tp = planPlasmaCut(ws.profile, { ...ws.process, clearHeight: 45 });
+  const marked = tp.parts.flatMap((p) => p.contours).filter((c) => c.rapidOver);
+  assert.deepEqual(marked.map((c) => [...c.rapidOver]), [['slat-1', 'slat-3'], ['slat-2', 'slat-4']]);
+  assert.equal(toolpathSummary(tp).rapidsOverCut, 2);
+  assert.match(tp.warnings.at(-1), /^2 rapids pass over cut parts \(slat-1, slat-2, slat-3, slat-4\).*45 mm/);
+  const g = toolpathGcode(tp).split('\n');
+  const at = g.findIndex((l) => /rapid over cut slat-1 slat-3/.test(l));
+  assert.ok(at > 0);
+  assert.equal(g[at + 1], 'G0 Z45');
+  assert.match(g[at + 2], /^G0 X/);
+  assert.equal((toolpathSvg(tp).match(/class="rapid over"/g) || []).length, 2);
+  // Without clearHeight the rapid stays at the safe height but is still marked.
+  const { clearHeight, ...noClear } = ws.process;
+  const plain = toolpathGcode(planPlasmaCut(ws.profile, noClear)).split('\n');
+  const k = plain.findIndex((l) => /rapid over cut/.test(l));
+  assert.match(plain[k + 1], /^G0 X/);
+});
+
+test('clearHeight is optional and must be at least the safe height', () => {
+  assert.equal(validateProcess(process).clearHeight, undefined);
+  assert.equal(validateProcess({ ...process, clearHeight: 40 }).clearHeight, 40);
+  assert.throws(() => validateProcess({ ...process, clearHeight: 10 }), /clearHeight/);
+  assert.throws(() => validateProcess({ ...process, clearHeight: 101 }), /clearHeight/);
+  assert.throws(() => validateProcess({ ...process, clearance: 40 }), /process/);
+});

@@ -56,7 +56,7 @@ export const profile = {
 };
 
 // Roughly a 45 A air plasma on 6 mm mild steel. Assumptions, not a cut chart.
-export const process = { kerf: 1.5, feedRate: 1600, pierceDelay: 0.6, pierceHeight: 3.8, cutHeight: 1.5, safeHeight: 25, leadIn: 4, rapidRate: 12000 };
+export const process = { kerf: 1.5, feedRate: 1600, pierceDelay: 0.6, pierceHeight: 3.8, cutHeight: 1.5, safeHeight: 25, clearHeight: 40, leadIn: 4, rapidRate: 12000 };
 
 // Alternative A's table in the CAD study: a 1.25 m square cut area under a
 // light DIY gantry. Assumed figures for the simulation.

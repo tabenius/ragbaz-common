@@ -39,3 +39,15 @@ test('cut-plan renders in a Markdoc document as a static SVG and a table', async
   assert.match(html, /Pierce at \(mm\)/);
   assert.ok(!/visualization-interactive/.test(html));
 });
+
+test('cut-plan draws rapids over cut parts in orange and says so', async () => {
+  const ws = await import('../examples/cnc-plasma-workshop/cam/parts.mjs');
+  const record = parseVisualization('cut-plan', JSON.stringify({ profile: ws.profile, process: ws.process }), { alt: 'Workshop cut plan' });
+  const svg = serializeVisualizationGraphic(visualizationGraphic(record, { id: 'viz-2' }));
+  assert.equal((svg.match(/stroke="#d35400"/g) || []).length, 2);
+  assert.match(svg, /2 rapids over cut parts orange/);
+  assert.ok(record.fallback.rows.some((r) => /rapids pass over cut parts/.test(r.join(' '))), 'the warning reaches the table');
+  // A plan without such rapids keeps the plain description.
+  const plain = serializeVisualizationGraphic(visualizationGraphic(parseVisualization('cut-plan', source, { alt: 'x' }), { id: 'viz-3' }));
+  assert.doesNotMatch(plain, /over cut parts|d35400/);
+});
