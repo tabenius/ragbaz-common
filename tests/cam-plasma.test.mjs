@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  validateCutProfile, validateProcess, planPlasmaCut, toolpathGcode, toolpathSvg, toolpathSummary,
+} from '../src/cam/plasma.js';
+
+const process = { kerf: 1.5, feedRate: 2200, pierceDelay: 0.5, pierceHeight: 3.8, cutHeight: 1.5, safeHeight: 20, leadIn: 4, rapidRate: 10000 };
+const plate = (extra = {}) => ({
+  version: 'ragbaz.cut-profile/1', title: 'Bracket', units: 'mm',
+  material: { name: 'S235', thickness: 6 }, sheet: { width: 300, height: 200 },
+  parts: [{ id: 'bracket', at: [20, 20], contours: [{ points: [[0, 0], [120, 0], [120, 80], [0, 80]] }, { circle: [30, 40, 6] }, { points: [[80, 30], [80, 50], [100, 50], [100, 30]] }] }],
+  ...extra,
+});
+const signedArea = (pts) => pts.reduce((a, [x1, y1], i) => { const [x2, y2] = pts[(i + 1) % pts.length]; return a + x1 * y2 - x2 * y1; }, 0) / 2;
+
+test('validates and classifies outer contour and holes', () => {
+  const p = validateCutProfile(plate());
+  assert.equal(p.parts[0].holes.length, 2);
+  assert.deepEqual(p.parts[0].bounds, [20, 20, 140, 100]);
+  assert.ok(Object.isFrozen(p));
+});
+
+test('inches are normalised to millimetres', () => {
+  const p = validateCutProfile({ ...plate(), units: 'in', material: { name: 'A36', thickness: 0.25 }, sheet: { width: 48, height: 24 },
+    parts: [{ id: 'tab', contours: [{ points: [[1, 1], [3, 1], [3, 2], [1, 2]] }] }] });
+  assert.equal(p.sheet.widthMm, 1219.2);
+  assert.equal(p.material.thicknessMm, 6.35);
+  assert.deepEqual(p.parts[0].bounds, [25.4, 25.4, 76.2, 50.8]);
+});
+
+test('refuses malformed and unsafe input', () => {
+  const bad = [
+    { ...plate(), version: 'x' },
+    { ...plate(), extra: 1 },
+    { ...plate(), title: 'a‮b' },
+    { ...plate(), units: 'cm' },
+    { ...plate(), material: { name: 'S', thickness: 80 } },
+    { ...plate(), parts: [{ id: '1x', contours: [{ circle: [50, 50, 5] }] }] },
+    { ...plate(), parts: [{ id: 'bow', contours: [{ points: [[10, 10], [50, 50], [50, 10], [10, 50]] }] }] },
+    { ...plate(), parts: [{ id: 'off', at: [250, 0], contours: [{ points: [[0, 0], [100, 0], [100, 10]] }] }] },
+    { ...plate(), parts: [{ id: 'two', contours: [{ circle: [20, 20, 5] }, { circle: [60, 20, 5] }] }] },
+    { ...plate(), parts: [{ id: 'cross', contours: [{ circle: [50, 50, 20] }, { circle: [65, 50, 10] }] }] },
+    { ...plate(), parts: [{ id: 'a', contours: [{ circle: [50, 50, 20] }] }, { id: 'b', contours: [{ circle: [60, 50, 20] }] }] },
+    { ...plate(), parts: [{ id: 'nan', contours: [{ points: [[0, 0], [NaN, 0], [1, 1]] }] }] },
+  ];
+  for (const b of bad) assert.throws(() => validateCutProfile(b), TypeError, JSON.stringify(b.parts?.[0]?.id ?? b.version));
+  assert.throws(() => validateProcess({ ...process, kerf: 0 }), /kerf/);
+  assert.throws(() => validateProcess({ ...process, cutHeight: 5 }), /Cut height/);
+  assert.throws(() => validateProcess({ ...process, gcode: 'M30' }), /Unsupported/);
+});
+
+test('kerf compensation: outer grows, holes shrink, directions follow the rule', () => {
+  const tp = planPlasmaCut(plate(), process);
+  const [hole1, hole2, outer] = tp.parts[0].contours;
+  assert.equal(outer.role, 'outer');
+  assert.equal(outer.direction, 'cw');
+  assert.ok(signedArea(outer.path) < 0, 'outer path is clockwise');
+  assert.equal(Math.abs(signedArea(outer.path)), 121.5 * 81.5);
+  const square = [hole1, hole2].find((c) => c.kind === 'polygon');
+  const circle = [hole1, hole2].find((c) => c.kind === 'circle');
+  assert.ok(signedArea(square.path) > 0, 'holes are counter-clockwise');
+  assert.equal(signedArea(square.path), 18.5 * 18.5);
+  assert.equal(circle.radius, 5.25);
+});
+
+test('lead-ins start on the scrap side', () => {
+  const tp = planPlasmaCut(plate(), process);
+  const [, , outer] = tp.parts[0].contours;
+  const [x, y] = outer.leadFrom;
+  assert.ok(x < 19.25 || x > 140.75 || y < 19.25 || y > 100.75, 'outer lead-in is outside the part');
+  const circle = tp.parts[0].contours.find((c) => c.kind === 'circle');
+  assert.ok(Math.hypot(circle.leadFrom[0] - 50, circle.leadFrom[1] - 60) < circle.radius, 'hole lead-in is inside the hole');
+});
+
+test('refuses a hole too small for the kerf and cuts that leave the sheet', () => {
+  const tiny = plate({ parts: [{ id: 'p', at: [20, 20], contours: [{ points: [[0, 0], [50, 0], [50, 50], [0, 50]] }, { circle: [25, 25, 0.8] }] }] });
+  assert.throws(() => planPlasmaCut(tiny, process), /too small/);
+  const edge = plate({ parts: [{ id: 'edge', contours: [{ points: [[0, 0], [50, 0], [50, 50], [0, 50]] }] }] });
+  assert.throws(() => planPlasmaCut(edge, process), /leaves the sheet/);
+});
+
+test('warns about holes smaller than the material is thick', () => {
+  const p = plate({ parts: [{ id: 'p', at: [20, 20], contours: [{ points: [[0, 0], [50, 0], [50, 50], [0, 50]] }, { circle: [25, 25, 3] }] }] });
+  const tp = planPlasmaCut(p, process);
+  assert.equal(tp.warnings.length, 1);
+  assert.match(tp.warnings[0], /drill it/);
+});
+
+test('G-code is deterministic, bounded to its vocabulary and sanitises comments', () => {
+  const tp = planPlasmaCut(plate({ title: 'Bracket (M30) ; G0 Z-50' }), process);
+  const g = toolpathGcode(tp);
+  assert.equal(g, toolpathGcode(planPlasmaCut(plate({ title: 'Bracket (M30) ; G0 Z-50' }), process)));
+  for (const line of g.trim().split('\n')) {
+    assert.match(line, /^(\([ -'*-:<-~]*\)|G(0|1|2|3|4|17|21|40|49|64|90)( [XYZIJFP]-?[\d.]+)*|M3 \$0 S1|M5 \$0|M2)$/, line);
+  }
+  assert.equal((g.match(/^M3 /gm) || []).length, 3);
+  assert.equal((g.match(/^M3 /gm) || []).length, (g.match(/^M5 /gm) || []).length);
+  assert.ok(!/^[^(].*Z-/m.test(g), 'no motion line goes below the work');
+  const grbl = toolpathGcode(tp, { dialect: 'grbl' });
+  assert.match(grbl, /^M3 S1000$/m);
+  assert.throws(() => toolpathGcode(tp, { dialect: 'fanuc' }), /Dialect/);
+});
+
+test('SVG preview escapes text and summary adds up', () => {
+  const tp = planPlasmaCut(plate({ title: '<script>alert(1)</script>' }), process);
+  const svg = toolpathSvg(tp);
+  assert.ok(!svg.includes('<script>'));
+  assert.match(svg, /&lt;script&gt;/);
+  const s = toolpathSummary(tp);
+  assert.equal(s.pierces, 3);
+  const perimeter = 2 * (121.5 + 81.5) + 4 * 18.5 + 2 * Math.PI * 5.25;
+  assert.ok(s.cutLengthMm > perimeter && s.cutLengthMm < perimeter + 3 * 4.1);
+  assert.ok(s.estimatedSeconds > 0);
+});
+
+test('parts are ordered nearest-first from the origin', () => {
+  const p = plate({ sheet: { width: 400, height: 200 }, parts: [
+    { id: 'far', at: [300, 100], contours: [{ circle: [20, 20, 15] }] },
+    { id: 'near', at: [10, 10], contours: [{ circle: [20, 20, 15] }] },
+    { id: 'mid', at: [150, 50], contours: [{ circle: [20, 20, 15] }] },
+  ] });
+  assert.deepEqual(planPlasmaCut(p, process).parts.map((x) => x.id), ['near', 'mid', 'far']);
+});

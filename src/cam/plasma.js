@@ -1,0 +1,463 @@
+// Plasma CAM: from a data-only 2D cut profile to a planned toolpath, G-code
+// and an SVG preview. Pure and deterministic: no I/O, no randomness, no
+// evaluation of anything taken from the input.
+//
+//   validateCutProfile(input)              -> frozen ragbaz.cut-profile/1
+//   planPlasmaCut(profile, process)        -> ragbaz.toolpath/1
+//   toolpathGcode(toolpath, {dialect})     -> G-code text (linuxcnc | grbl)
+//   toolpathSvg(toolpath)                  -> escaped SVG preview
+//   toolpathSummary(toolpath)              -> lengths, pierces, time estimate
+//
+// What the planner does: classifies each part's contours into one outer
+// boundary and its holes, offsets them by half the kerf (outer outwards, holes
+// inwards), cuts holes before their outer contour so the part stays put,
+// cuts outer contours clockwise and holes counter-clockwise, starts each cut
+// on the scrap side with a straight lead-in, and orders parts and holes
+// nearest-neighbour from the machine origin. Every point it emits is checked
+// against the sheet.
+//
+// What it does not do: nesting, arcs other than full circles, islands inside
+// holes, common-line cutting, torch height control, or any guarantee that a
+// machine, material or operator is safe. It is a planning aid; a person checks
+// the G-code on their machine.
+
+export const PROFILE_VERSION = 'ragbaz.cut-profile/1';
+export const TOOLPATH_VERSION = 'ragbaz.toolpath/1';
+
+const UNITS = { mm: 1, in: 25.4 };
+const MAX_PARTS = 64;
+const MAX_CONTOURS = 64;          // per part
+const MAX_POINTS = 2048;          // per polygon contour
+const MAX_TOTAL_POINTS = 65536;
+const MAX_EXTENT_MM = 20000;      // 20 m: no table is larger
+const ID = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
+const EPS = 1e-9;
+
+class CamError extends TypeError {}
+const fail = (message) => { throw new CamError(message); };
+const finite = (n) => typeof n === 'number' && Number.isFinite(n);
+/** Scale to millimetres, rounded to a nanometre so inch input stays exact enough to compare. */
+const mm = (v, scale) => Math.round(v * scale * 1e6) / 1e6;
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const onlyKeys = (o, keys, what) => {
+  for (const k of Object.keys(o)) if (!keys.includes(k)) fail(`Unsupported ${what} field: ${k}`);
+};
+
+// ── geometry ───────────────────────────────────────────────────────────
+
+const area2 = (pts) => {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+    a += x1 * y2 - x2 * y1;
+  }
+  return a; // twice the signed area; > 0 counter-clockwise
+};
+const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+
+function segmentsCross(p1, p2, p3, p4) {
+  const d = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const d1 = d(p3, p4, p1), d2 = d(p3, p4, p2), d3 = d(p1, p2, p3), d4 = d(p1, p2, p4);
+  if (((d1 > EPS && d2 < -EPS) || (d1 < -EPS && d2 > EPS)) && ((d3 > EPS && d4 < -EPS) || (d3 < -EPS && d4 > EPS))) return true;
+  const on = (a, b, c) => Math.abs(d(a, b, c)) <= EPS
+    && Math.min(a[0], b[0]) - EPS <= c[0] && c[0] <= Math.max(a[0], b[0]) + EPS
+    && Math.min(a[1], b[1]) - EPS <= c[1] && c[1] <= Math.max(a[1], b[1]) + EPS;
+  return on(p3, p4, p1) || on(p3, p4, p2) || on(p1, p2, p3) || on(p1, p2, p4);
+}
+
+/** True if a closed polygon crosses or touches itself (non-adjacent edges). */
+function selfIntersects(pts) {
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+      if (segmentsCross(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) return true;
+    }
+  }
+  return false;
+}
+
+function polygonsCross(a, b) {
+  for (let i = 0; i < a.length; i++) {
+    for (let j = 0; j < b.length; j++) {
+      if (segmentsCross(a[i], a[(i + 1) % a.length], b[j], b[(j + 1) % b.length])) return true;
+    }
+  }
+  return false;
+}
+
+function inside(pt, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+
+/** A circle as a polygon, for containment and crossing tests only. */
+const circlePolygon = ([cx, cy], r, n = 72) =>
+  Array.from({ length: n }, (_, i) => [cx + r * Math.cos((2 * Math.PI * i) / n), cy + r * Math.sin((2 * Math.PI * i) / n)]);
+
+/**
+ * Offset a simple counter-clockwise polygon by `delta` (> 0 grows it). Edges
+ * move along their outward normal and meet at mitred corners; a corner whose
+ * mitre would exceed 4×|delta| is bevelled. The result must stay simple and
+ * keep its orientation, or the contour is too small for this kerf.
+ */
+function offsetPolygon(pts, delta) {
+  const n = pts.length;
+  const out = [];
+  const normal = (a, b) => { const l = dist(a, b); return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }; // right of a→b = outward for CCW
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i - 1 + n) % n], cur = pts[i], next = pts[(i + 1) % n];
+    const n1 = normal(prev, cur), n2 = normal(cur, next);
+    const bis = [n1[0] + n2[0], n1[1] + n2[1]];
+    const bl = Math.hypot(...bis);
+    const cos = n1[0] * n2[0] + n1[1] * n2[1];
+    const miter = bl > EPS ? 2 / bl : Infinity; // length factor of the mitre
+    if (miter * Math.abs(delta) > 4 * Math.abs(delta) || bl <= EPS) {
+      out.push([cur[0] + n1[0] * delta, cur[1] + n1[1] * delta], [cur[0] + n2[0] * delta, cur[1] + n2[1] * delta]);
+    } else if (cos > 1 - 1e-12) {
+      out.push([cur[0] + n1[0] * delta, cur[1] + n1[1] * delta]); // collinear
+    } else {
+      out.push([cur[0] + (bis[0] / bl) * miter * delta, cur[1] + (bis[1] / bl) * miter * delta]);
+    }
+  }
+  const a0 = area2(pts), a1 = area2(out);
+  if (!(a1 > EPS) || Math.sign(a0) !== Math.sign(a1) || selfIntersects(out)) return null;
+  return out;
+}
+
+// ── profile contract ──────────────────────────────────────────────────
+
+function readContour(c, scale, where) {
+  if (!isObject(c)) fail(`${where}: contour must be an object`);
+  if ('circle' in c) {
+    onlyKeys(c, ['circle'], 'circle contour');
+    const v = c.circle;
+    if (!Array.isArray(v) || v.length !== 3 || !v.every(finite) || !(v[2] > 0)) fail(`${where}: circle is [x, y, radius] with radius > 0`);
+    return { kind: 'circle', center: [mm(v[0], scale), mm(v[1], scale)], radius: mm(v[2], scale) };
+  }
+  onlyKeys(c, ['points'], 'polygon contour');
+  const p = c.points;
+  if (!Array.isArray(p) || p.length < 3 || p.length > MAX_POINTS) fail(`${where}: a polygon has 3 to ${MAX_POINTS} points`);
+  const pts = p.map((q) => {
+    if (!Array.isArray(q) || q.length !== 2 || !q.every(finite)) fail(`${where}: each point is [x, y]`);
+    return [mm(q[0], scale), mm(q[1], scale)];
+  });
+  // Drop a repeated closing point; refuse other repeats.
+  if (dist(pts[0], pts.at(-1)) <= EPS) pts.pop();
+  for (let i = 0; i < pts.length; i++) if (dist(pts[i], pts[(i + 1) % pts.length]) <= EPS) fail(`${where}: repeated point`);
+  if (pts.length < 3) fail(`${where}: a polygon has at least 3 distinct points`);
+  if (Math.abs(area2(pts)) <= EPS) fail(`${where}: polygon has no area`);
+  if (selfIntersects(pts)) fail(`${where}: polygon crosses itself`);
+  return { kind: 'polygon', points: area2(pts) > 0 ? pts : pts.reverse() }; // stored counter-clockwise
+}
+
+const contourPolygon = (c) => (c.kind === 'circle' ? circlePolygon(c.center, c.radius) : c.points);
+const contourBounds = (c) => {
+  if (c.kind === 'circle') return [c.center[0] - c.radius, c.center[1] - c.radius, c.center[0] + c.radius, c.center[1] + c.radius];
+  const xs = c.points.map((p) => p[0]), ys = c.points.map((p) => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+};
+
+/**
+ * Validate a ragbaz.cut-profile/1 document. Coordinates are in `units`, with
+ * the sheet's lower-left corner at 0,0; each part is placed by `at`. The result
+ * is normalised to millimetres, with each part's contours classified into its
+ * one outer boundary and its holes.
+ */
+export function validateCutProfile(input) {
+  if (!isObject(input)) fail('Expected object');
+  onlyKeys(input, ['version', 'title', 'units', 'material', 'sheet', 'parts'], 'profile');
+  if (input.version !== PROFILE_VERSION) fail('Unsupported cut profile version');
+  if (typeof input.title !== 'string' || !input.title.trim() || input.title.length > 120 || /[\p{Cc}\p{Cf}]/u.test(input.title)) fail('Title is 1 to 120 printable characters');
+  if (!(input.units in UNITS)) fail('Units are mm or in');
+  const scale = UNITS[input.units];
+  const m = input.material;
+  if (!isObject(m)) fail('Material is required');
+  onlyKeys(m, ['name', 'thickness'], 'material');
+  if (typeof m.name !== 'string' || !m.name.trim() || m.name.length > 60 || /[\p{Cc}\p{Cf}]/u.test(m.name)) fail('Material name is 1 to 60 printable characters');
+  if (!finite(m.thickness) || m.thickness <= 0 || m.thickness * scale > 50) fail('Material thickness is above 0 and at most 50 mm');
+  const s = input.sheet;
+  if (!isObject(s)) fail('Sheet is required');
+  onlyKeys(s, ['width', 'height'], 'sheet');
+  for (const k of ['width', 'height']) if (!finite(s[k]) || s[k] <= 0 || s[k] * scale > MAX_EXTENT_MM) fail(`Sheet ${k} is above 0 and at most ${MAX_EXTENT_MM} mm`);
+  if (!Array.isArray(input.parts) || input.parts.length < 1 || input.parts.length > MAX_PARTS) fail(`A profile has 1 to ${MAX_PARTS} parts`);
+  const ids = new Set();
+  let total = 0;
+  const parts = input.parts.map((p, pi) => {
+    if (!isObject(p)) fail(`Part ${pi} must be an object`);
+    onlyKeys(p, ['id', 'at', 'contours'], 'part');
+    if (typeof p.id !== 'string' || !ID.test(p.id) || ids.has(p.id)) fail(`Part ${pi}: invalid or duplicate id`);
+    ids.add(p.id);
+    const at = p.at ?? [0, 0];
+    if (!Array.isArray(at) || at.length !== 2 || !at.every(finite)) fail(`Part ${p.id}: at is [x, y]`);
+    if (!Array.isArray(p.contours) || p.contours.length < 1 || p.contours.length > MAX_CONTOURS) fail(`Part ${p.id}: 1 to ${MAX_CONTOURS} contours`);
+    const contours = p.contours.map((c, ci) => {
+      const read = readContour(c, scale, `Part ${p.id} contour ${ci}`);
+      total += read.kind === 'polygon' ? read.points.length : 1;
+      // Place the part on the sheet.
+      const [dx, dy] = [mm(at[0], scale), mm(at[1], scale)];
+      return read.kind === 'circle'
+        ? { ...read, center: [read.center[0] + dx, read.center[1] + dy] }
+        : { ...read, points: read.points.map(([x, y]) => [x + dx, y + dy]) };
+    });
+    if (total > MAX_TOTAL_POINTS) fail('Profile is too large');
+    // Contours of one part may not cross; nesting decides outer and holes.
+    const polys = contours.map(contourPolygon);
+    for (let i = 0; i < polys.length; i++) for (let j = i + 1; j < polys.length; j++) {
+      if (polygonsCross(polys[i], polys[j])) fail(`Part ${p.id}: contours ${i} and ${j} cross or touch`);
+    }
+    const depth = polys.map((poly, i) => polys.filter((other, j) => j !== i && inside(poly[0], other)).length);
+    const outers = depth.flatMap((d, i) => (d === 0 ? [i] : []));
+    if (outers.length !== 1) fail(`Part ${p.id}: exactly one outer contour (found ${outers.length}); make separate parts for separate pieces`);
+    if (depth.some((d) => d > 1)) fail(`Part ${p.id}: an island inside a hole must be its own part`);
+    const outer = contours[outers[0]];
+    const holes = contours.filter((_, i) => i !== outers[0]);
+    const [x0, y0, x1, y1] = contourBounds(outer);
+    if (x0 < 0 || y0 < 0 || x1 > mm(s.width, scale) || y1 > mm(s.height, scale)) fail(`Part ${p.id} does not fit on the sheet`);
+    return Object.freeze({ id: p.id, outer, holes: Object.freeze(holes), bounds: [x0, y0, x1, y1] });
+  });
+  // Parts may not overlap (bounding boxes: conservative, no nesting in holes).
+  for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
+    const a = parts[i].bounds, b = parts[j].bounds;
+    if (a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) fail(`Parts ${parts[i].id} and ${parts[j].id} overlap`);
+  }
+  return Object.freeze({
+    version: PROFILE_VERSION, title: input.title.trim(), units: input.units,
+    material: Object.freeze({ name: m.name.trim(), thicknessMm: mm(m.thickness, scale) }),
+    sheet: Object.freeze({ widthMm: mm(s.width, scale), heightMm: mm(s.height, scale) }),
+    parts: Object.freeze(parts),
+  });
+}
+
+// ── planning ───────────────────────────────────────────────────────────
+
+const PROCESS_LIMITS = {
+  kerf: [0.2, 6], feedRate: [50, 20000], pierceDelay: [0, 10], pierceHeight: [0.5, 15],
+  cutHeight: [0.3, 10], safeHeight: [1, 100], leadIn: [0.5, 25], rapidRate: [500, 60000],
+};
+
+/** Check process parameters (all in mm, mm/min and seconds). */
+export function validateProcess(process) {
+  if (!isObject(process)) fail('Process parameters are required');
+  onlyKeys(process, Object.keys(PROCESS_LIMITS), 'process');
+  const out = {};
+  for (const [k, [lo, hi]] of Object.entries(PROCESS_LIMITS)) {
+    const v = process[k];
+    if (!finite(v) || v < lo || v > hi) fail(`Process ${k} must be between ${lo} and ${hi}`);
+    out[k] = v;
+  }
+  if (out.cutHeight > out.pierceHeight) fail('Cut height must not exceed pierce height');
+  if (out.safeHeight < out.pierceHeight) fail('Safe height must be at least the pierce height');
+  return Object.freeze(out);
+}
+
+/** Start a closed loop at index k. */
+const rotate = (pts, k) => pts.slice(k).concat(pts.slice(0, k));
+
+/**
+ * One planned contour: the kerf-compensated loop in cutting direction, its
+ * lead-in point on the scrap side, and where the cut starts on the loop.
+ */
+function planContour(contour, role, process, sheet, where) {
+  const half = process.kerf / 2;
+  const grow = role === 'outer' ? half : -half;
+  if (contour.kind === 'circle') {
+    const r = contour.radius + grow;
+    if (r <= half) fail(`${where}: hole is too small for this kerf`);
+    const [cx, cy] = contour.center;
+    // Start on the circle's left; lead in from the scrap side along the radius.
+    const start = [cx - r, cy];
+    const lead = Math.min(process.leadIn, role === 'hole' ? r * 0.6 : process.leadIn);
+    if (lead < 0.5) fail(`${where}: hole is too small for a lead-in`);
+    const from = role === 'outer' ? [start[0] - lead, cy] : [start[0] + lead, cy];
+    return { role, kind: 'circle', center: [cx, cy], radius: r, start, leadFrom: from, direction: role === 'outer' ? 'cw' : 'ccw' };
+  }
+  const loop = offsetPolygon(contour.points, grow);
+  if (!loop) fail(`${where}: contour is too small or too sharp for this kerf`);
+  // Start at the middle of the longest edge, away from corners.
+  let best = 0, bestLen = -1;
+  for (let i = 0; i < loop.length; i++) {
+    const l = dist(loop[i], loop[(i + 1) % loop.length]);
+    if (l > bestLen + EPS) { best = i; bestLen = l; }
+  }
+  const a = loop[best], b = loop[(best + 1) % loop.length];
+  const start = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const outward = [(b[1] - a[1]) / bestLen, -(b[0] - a[0]) / bestLen]; // loop is CCW
+  // Outer: lead from outside. Hole: lead from inside the hole.
+  const sign = role === 'outer' ? 1 : -1;
+  let lead = Math.min(process.leadIn, bestLen / 2);
+  let from;
+  for (;; lead /= 2) {
+    if (lead < 0.5) fail(`${where}: no room for a lead-in`);
+    from = [start[0] + outward[0] * lead * sign, start[1] + outward[1] * lead * sign];
+    if (role === 'outer' ? !inside(from, loop) : inside(from, loop)) break;
+  }
+  // CCW loop starting at `best + 1` passes through b first; cut from the
+  // midpoint: outer clockwise (reverse), holes counter-clockwise.
+  const ccw = [start, ...rotate(loop, (best + 1) % loop.length)];
+  const path = role === 'outer' ? [start, ...ccw.slice(1).reverse()] : ccw;
+  return { role, kind: 'polygon', path, start, leadFrom: from, direction: role === 'outer' ? 'cw' : 'ccw' };
+}
+
+/**
+ * Plan the cut of a validated (or raw) profile with `process` parameters.
+ * Returns a frozen ragbaz.toolpath/1 document: the ordered contours with
+ * their lead-ins, every coordinate in millimetres, and warnings a person
+ * should read (holes smaller than the material is thick cut poorly).
+ */
+export function planPlasmaCut(input, processInput) {
+  const profile = input?.version === PROFILE_VERSION && Object.isFrozen(input) ? input : validateCutProfile(input);
+  const process = validateProcess(processInput);
+  const warnings = [];
+  const t = profile.material.thicknessMm;
+  let at = [0, 0];
+  const remaining = [...profile.parts];
+  const ordered = [];
+  while (remaining.length) {
+    // Nearest part (by its bounds' lower-left corner), ties by id: deterministic.
+    remaining.sort((a, b) => dist(at, [a.bounds[0], a.bounds[1]]) - dist(at, [b.bounds[0], b.bounds[1]]) || (a.id < b.id ? -1 : 1));
+    const part = remaining.shift();
+    const holes = part.holes.map((h, i) => {
+      if (h.kind === 'circle' && 2 * h.radius < 1.5 * t) warnings.push(`${part.id}: hole ${i} is ${(2 * h.radius).toFixed(1)} mm across, under 1.5× the ${t} mm material; expect a tapered hole, or drill it`);
+      return planContour(h, 'hole', process, profile.sheet, `${part.id} hole ${i}`);
+    });
+    // Holes nearest-neighbour, then the outer contour last.
+    const holeOrder = [];
+    while (holes.length) {
+      holes.sort((a, b) => dist(at, a.leadFrom) - dist(at, b.leadFrom));
+      const h = holes.shift();
+      holeOrder.push(h);
+      at = h.start;
+    }
+    const outer = planContour(part.outer, 'outer', process, profile.sheet, `${part.id} outer`);
+    at = outer.start;
+    ordered.push({ part: part.id, contours: [...holeOrder, outer] });
+  }
+  const [W, H] = [profile.sheet.widthMm, profile.sheet.heightMm];
+  for (const { part, contours } of ordered) for (const c of contours) {
+    const pts = c.kind === 'circle'
+      ? [c.leadFrom, [c.center[0] - c.radius, c.center[1] - c.radius], [c.center[0] + c.radius, c.center[1] + c.radius]]
+      : [c.leadFrom, ...c.path];
+    if (pts.some(([x, y]) => x < -EPS || y < -EPS || x > W + EPS || y > H + EPS)) fail(`${part}: the kerf-compensated cut or its lead-in leaves the sheet`);
+  }
+  const round = (v) => Math.round(v * 1e4) / 1e4;
+  const freezePt = ([x, y]) => Object.freeze([round(x), round(y)]);
+  return Object.freeze({
+    version: TOOLPATH_VERSION, title: profile.title,
+    material: profile.material, sheet: profile.sheet, process,
+    parts: Object.freeze(ordered.map(({ part, contours }) => Object.freeze({
+      id: part,
+      contours: Object.freeze(contours.map((c) => Object.freeze(c.kind === 'circle'
+        ? { role: c.role, kind: 'circle', direction: c.direction, leadFrom: freezePt(c.leadFrom), start: freezePt(c.start), center: freezePt(c.center), radius: round(c.radius) }
+        : { role: c.role, kind: 'polygon', direction: c.direction, leadFrom: freezePt(c.leadFrom), start: freezePt(c.start), path: Object.freeze(c.path.map(freezePt)) }))),
+    }))),
+    warnings: Object.freeze(warnings),
+  });
+}
+
+// ── outputs ────────────────────────────────────────────────────────────
+
+function contourLength(c) {
+  const lead = dist(c.leadFrom, c.start);
+  if (c.kind === 'circle') return lead + 2 * Math.PI * c.radius;
+  let l = lead;
+  for (let i = 0; i < c.path.length; i++) l += dist(c.path[i], c.path[(i + 1) % c.path.length]);
+  return l;
+}
+
+/** Lengths, pierce count and a time estimate for a planned toolpath. */
+export function toolpathSummary(tp) {
+  if (tp?.version !== TOOLPATH_VERSION) fail('Expected a ragbaz.toolpath/1 document');
+  let cut = 0, rapid = 0, pierces = 0, at = [0, 0];
+  for (const part of tp.parts) for (const c of part.contours) {
+    rapid += dist(at, c.leadFrom);
+    cut += contourLength(c);
+    pierces++;
+    at = c.start;
+  }
+  rapid += dist(at, [0, 0]);
+  const { feedRate, rapidRate, pierceDelay } = tp.process;
+  const seconds = (cut / feedRate) * 60 + (rapid / rapidRate) * 60 + pierces * (pierceDelay + 1);
+  const r1 = (v) => Math.round(v * 10) / 10;
+  return { parts: tp.parts.length, pierces, cutLengthMm: r1(cut), rapidLengthMm: r1(rapid), estimatedSeconds: Math.round(seconds), warnings: [...tp.warnings] };
+}
+
+const DIALECTS = {
+  // LinuxCNC (and QtPlasmaC-compatible basics): M3 $0 S1 is QtPlasmaC's torch.
+  linuxcnc: { preamble: ['G21', 'G90', 'G17', 'G40', 'G49', 'G64 P0.05'], on: 'M3 $0 S1', off: 'M5 $0', end: 'M2', dwell: (s) => `G4 P${s}` },
+  grbl: { preamble: ['G21', 'G90', 'G17'], on: 'M3 S1000', off: 'M5', end: 'M2', dwell: (s) => `G4 P${s}` },
+};
+
+/** A G-code comment: only plain printable ASCII, no parentheses or semicolons. */
+const comment = (s) => `(${String(s).replace(/[^\x20-\x7e]/g, '?').replace(/[();]/g, ' ').slice(0, 100)})`;
+
+/** Deterministic G-code for a planned toolpath. Millimetres, absolute. */
+export function toolpathGcode(tp, { dialect = 'linuxcnc' } = {}) {
+  if (tp?.version !== TOOLPATH_VERSION) fail('Expected a ragbaz.toolpath/1 document');
+  const d = DIALECTS[dialect];
+  if (!d) fail('Dialect is linuxcnc or grbl');
+  const f = (v) => { const s = (Math.round(v * 1000) / 1000).toFixed(3).replace(/\.?0+$/, ''); return s === '-0' ? '0' : s; };
+  const xy = ([x, y]) => `X${f(x)} Y${f(y)}`;
+  const p = tp.process;
+  const lines = [
+    comment(`${TOOLPATH_VERSION} ${tp.title}`),
+    comment(`${tp.material.name} ${f(tp.material.thicknessMm)} mm, kerf ${f(p.kerf)} mm, feed ${f(p.feedRate)} mm/min`),
+    comment('Planning output: check it on your own machine before cutting.'),
+    ...d.preamble,
+    `G0 Z${f(p.safeHeight)}`,
+  ];
+  for (const part of tp.parts) {
+    lines.push(comment(`part ${part.id}`));
+    for (const c of part.contours) {
+      lines.push(`G0 ${xy(c.leadFrom)}`, `G0 Z${f(p.pierceHeight)}`, d.on);
+      if (p.pierceDelay > 0) lines.push(d.dwell(f(p.pierceDelay)));
+      lines.push(`G1 Z${f(p.cutHeight)} F${f(Math.min(p.feedRate, 1000))}`, `G1 ${xy(c.start)} F${f(p.feedRate)}`);
+      if (c.kind === 'circle') {
+        const [i, j] = [c.center[0] - c.start[0], c.center[1] - c.start[1]];
+        lines.push(`${c.direction === 'cw' ? 'G2' : 'G3'} ${xy(c.start)} I${f(i)} J${f(j)}`);
+      } else {
+        for (const pt of c.path.slice(1)) lines.push(`G1 ${xy(pt)}`);
+        lines.push(`G1 ${xy(c.start)}`);
+      }
+      lines.push(d.off, `G0 Z${f(p.safeHeight)}`);
+    }
+  }
+  lines.push('G0 X0 Y0', d.end, '');
+  return lines.join('\n');
+}
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/** An SVG preview: the sheet, cuts (solid), lead-ins, rapids (dashed), pierces and cut order. */
+export function toolpathSvg(tp) {
+  if (tp?.version !== TOOLPATH_VERSION) fail('Expected a ragbaz.toolpath/1 document');
+  const W = tp.sheet.widthMm, H = tp.sheet.heightMm;
+  const m = Math.max(W, H) * 0.03;
+  const n = (v) => (Math.round(v * 100) / 100).toString();
+  const Y = (y) => H - y; // SVG y grows downwards
+  const stroke = Math.max(W, H) / 600;
+  const parts = [];
+  let at = [0, 0], order = 0;
+  for (const part of tp.parts) for (const c of part.contours) {
+    order++;
+    parts.push(`<line class="rapid" x1="${n(at[0])}" y1="${n(Y(at[1]))}" x2="${n(c.leadFrom[0])}" y2="${n(Y(c.leadFrom[1]))}"/>`);
+    parts.push(`<line class="lead" x1="${n(c.leadFrom[0])}" y1="${n(Y(c.leadFrom[1]))}" x2="${n(c.start[0])}" y2="${n(Y(c.start[1]))}"/>`);
+    if (c.kind === 'circle') parts.push(`<circle class="cut ${c.role}" cx="${n(c.center[0])}" cy="${n(Y(c.center[1]))}" r="${n(c.radius)}"/>`);
+    else parts.push(`<polygon class="cut ${c.role}" points="${c.path.map(([x, y]) => `${n(x)},${n(Y(y))}`).join(' ')}"/>`);
+    parts.push(`<circle class="pierce" cx="${n(c.leadFrom[0])}" cy="${n(Y(c.leadFrom[1]))}" r="${n(stroke * 2.5)}"/>`);
+    parts.push(`<text x="${n(c.leadFrom[0] + stroke * 4)}" y="${n(Y(c.leadFrom[1]) - stroke * 4)}">${order}</text>`);
+    at = c.start;
+  }
+  const label = `${tp.title}: ${tp.parts.length} parts, ${order} pierces, on ${n(W)} × ${n(H)} mm ${tp.material.name}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(label)}" viewBox="${n(-m)} ${n(-m)} ${n(W + 2 * m)} ${n(H + 2 * m)}">`
+    + `<style>.sheet{fill:#e9ecee;stroke:#6b7780;stroke-width:${n(stroke)}}.cut{fill:none;stroke-width:${n(stroke * 1.5)}}.outer{stroke:#1f4e79}.hole{stroke:#c0392b}`
+    + `.lead{stroke:#2e8b57;stroke-width:${n(stroke * 1.5)}}.rapid{stroke:#8a939a;stroke-width:${n(stroke)};stroke-dasharray:${n(stroke * 6)} ${n(stroke * 4)}}`
+    + `.pierce{fill:#f39c12}text{font:${n(stroke * 9)}px sans-serif;fill:#333}</style>`
+    + `<title>${esc(label)}</title><rect class="sheet" x="0" y="0" width="${n(W)}" height="${n(H)}"/>${parts.join('')}</svg>`;
+}
+
+export { CamError };
