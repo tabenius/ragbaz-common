@@ -189,6 +189,10 @@ The program is then simulated on alternative A's
 ${camMachine.width / 1000} m table with \`@ragbaz/common/cam/gcode\`. A job shop
 can cut the first sheet from the same program before the table exists.
 
+\`\`\`cut-plan
+${JSON.stringify({ profile: camProfile, process: camProcess })}
+\`\`\`
+
 | Plan | Value |
 | --- | --- |
 | Pierces | ${camSummary.pierces} |
@@ -220,6 +224,7 @@ document:
       1: Garage cell, 6 by 4.5 metres, with a 1.25 metre square water-table plasma cutter on a stand.
       2: Workshop, 10 by 7 metres, with a 1.5 by 3 metre water table, plasma source, compressor and extraction.
       3: Production hall, 16 by 10 metres, with a 2 by 6 metre table, overhead runway, pipe bench and hydroculture rack.
+      4: Cut plan for the plasma table's own parts on one 1000 by 500 millimetre sheet, with the holes cut before each outline.
 ---
 
 # CAM workshop study: a CNC plasma cutter

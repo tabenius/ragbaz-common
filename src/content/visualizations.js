@@ -1,6 +1,7 @@
 import { validateGeometryDocument } from './geometry3d.js';
+import { planPlasmaCut, toolpathSummary } from '../cam/plasma.js';
 /** Data-only visualization interchange. No imports, I/O or library execution. */
-export const VISUALIZATION_FORMATS = Object.freeze(['mermaid', 'plantuml', 'cytoscape', 'chartjs', 'vega-lite', 'plotly', 'three-scene', 'cad-model']);
+export const VISUALIZATION_FORMATS = Object.freeze(['mermaid', 'plantuml', 'cytoscape', 'chartjs', 'vega-lite', 'plotly', 'three-scene', 'cad-model', 'cut-plan']);
 const forbidden = new Set(['__proto__', 'prototype', 'constructor']);
 const encoder = new TextEncoder();
 const fail = message => { throw new Error(`Visualization refused: ${message}`); };
@@ -48,6 +49,27 @@ export function parseVisualization(format, source, { alt } = {}) {
     if (model.profile !== format) fail('geometry profile mismatch');
     data = model;
     fallback = { columns: ['Object', 'Primitive', 'Dimensions', 'Position'], rows: model.objects.map(o => [o.id, o.type, o.size.join(' × ') + ' ' + model.units, o.position.join(', ') + ' ' + model.units]) };
+  } else if (format === 'cut-plan') {
+    // A plasma cut plan: a ragbaz.cut-profile/1 and its process, planned here
+    // by the deterministic planner; never G-code, never a machine.
+    keys(data, ['profile', 'process']);
+    let plan;
+    try { plan = planPlasmaCut(data.profile, data.process); } catch (error) { fail(error.message); }
+    const summary = toolpathSummary(plan);
+    const mm = v => `${Math.round(v * 10) / 10}`;
+    const rows = [];
+    let order = 0;
+    for (const part of plan.parts) for (const c of part.contours) {
+      const shape = c.kind === 'circle' ? `circle Ø ${mm(2 * c.radius)} mm` : (() => {
+        const xs = c.path.map(p => p[0]), ys = c.path.map(p => p[1]);
+        return `${c.path.length} points, ${mm(Math.max(...xs) - Math.min(...xs))} × ${mm(Math.max(...ys) - Math.min(...ys))} mm`;
+      })();
+      rows.push([String(++order), part.id, c.role === 'hole' ? 'hole' : 'outline', shape, `${mm(c.leadFrom[0])}, ${mm(c.leadFrom[1])}`]);
+    }
+    rows.push(['Total', `${summary.parts} part${summary.parts === 1 ? '' : 's'}`, `${summary.pierces} pierce${summary.pierces === 1 ? '' : 's'}`, `${mm(summary.cutLengthMm)} mm cut`, `about ${Math.round(summary.estimatedSeconds / 6) / 10} min`]);
+    for (const w of plan.warnings) rows.push(['Warning', '', '', w, '']);
+    data = { plan, summary };
+    fallback = { columns: ['Order', 'Part', 'Cut', 'Shape (after kerf)', 'Pierce at (mm)'], rows };
   } else if (format === 'cytoscape') {
     keys(data, ['nodes', 'edges']);
     if (!Array.isArray(data.nodes) || data.nodes.length > 300 || !Array.isArray(data.edges) || data.edges.length > 1000) fail('graph budget exceeded');
@@ -203,6 +225,33 @@ function graphTree(value, id) {
   return el('svg', { viewBox: `0 0 ${width} ${height}`, width: String(width), height: String(height), role: 'img', 'aria-labelledby': `${id}-title ${id}-desc`, class: 'visualization-graphic' }, children);
 }
 
+function cutPlanTree(value, id) {
+  const { plan, summary } = value.data;
+  const W = plan.sheet.widthMm, H = plan.sheet.heightMm;
+  const width = 720, margin = 12;
+  const k = Math.min((width - 2 * margin) / W, (720 - 2 * margin) / H);
+  const height = Math.round(H * k + 2 * margin);
+  const X = x => number(margin + x * k), Y = y => number(height - margin - y * k);
+  const children = [
+    el('title', { id: `${id}-title` }, [value.alt]),
+    el('desc', { id: `${id}-desc` }, [`Plasma cut plan: ${summary.parts} part${summary.parts === 1 ? '' : 's'}, ${summary.pierces} pierce${summary.pierces === 1 ? '' : 's'}, ${Math.round(summary.cutLengthMm)} mm of cut on a ${W} × ${H} mm sheet. Outlines blue, holes red, lead-ins green, rapids grey; the cut order is in the adjacent table.`]),
+    el('rect', { x: X(0), y: Y(H), width: number(W * k), height: number(H * k), fill: '#e9ecee', stroke: '#6b7780', 'stroke-width': '1' }),
+  ];
+  let at = [0, 0], order = 0;
+  for (const part of plan.parts) for (const c of part.contours) {
+    order++;
+    const stroke = c.role === 'hole' ? '#c0392b' : '#1f4e79';
+    children.push(el('line', { x1: X(at[0]), y1: Y(at[1]), x2: X(c.leadFrom[0]), y2: Y(c.leadFrom[1]), stroke: '#9aa3a9', 'stroke-width': '0.6' }));
+    children.push(el('line', { x1: X(c.leadFrom[0]), y1: Y(c.leadFrom[1]), x2: X(c.start[0]), y2: Y(c.start[1]), stroke: '#2e8b57', 'stroke-width': '1.5' }));
+    if (c.kind === 'circle') children.push(el('circle', { cx: X(c.center[0]), cy: Y(c.center[1]), r: number(Math.max(0.5, c.radius * k)), fill: 'none', stroke, 'stroke-width': '1.5' }));
+    else children.push(el('polyline', { points: [...c.path, c.path[0]].map(([x, y]) => `${X(x)},${Y(y)}`).join(' '), fill: 'none', stroke, 'stroke-width': '1.5', 'stroke-linejoin': 'round' }));
+    children.push(el('circle', { cx: X(c.leadFrom[0]), cy: Y(c.leadFrom[1]), r: '2', fill: '#f39c12' }));
+    if (order <= 60) children.push(el('text', { x: number(margin + c.leadFrom[0] * k + 3), y: number(height - margin - c.leadFrom[1] * k - 3), fill: '#333333', 'font-size': '9', 'font-family': 'system-ui,sans-serif' }, [String(order)]));
+    at = c.start;
+  }
+  return el('svg', { viewBox: `0 0 ${width} ${height}`, width: String(width), height: String(height), role: 'img', 'aria-labelledby': `${id}-title ${id}-desc`, class: 'visualization-graphic' }, children);
+}
+
 function geometryTree(value, id) {
   const children = [
     el('title', { id: id + '-title' }, [value.alt]),
@@ -223,7 +272,7 @@ export function visualizationGraphic(record, { id } = {}) {
   const value = parseVisualization(record.format, record.source, { alt: record.alt });
   if (!value.data) return null;
   const reference = id || stableId(`${value.format}\0${value.alt}\0${value.source}`);
-  return value.format === 'cytoscape' ? graphTree(value, reference) : (value.format === 'three-scene' || value.format === 'cad-model') ? geometryTree(value, reference) : chartTree(value, reference);
+  return value.format === 'cut-plan' ? cutPlanTree(value, reference) : value.format === 'cytoscape' ? graphTree(value, reference) : (value.format === 'three-scene' || value.format === 'cad-model') ? geometryTree(value, reference) : chartTree(value, reference);
 }
 
 const SVG_ATTRIBUTES = Object.freeze({

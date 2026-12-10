@@ -80,6 +80,30 @@ pierce height, which may not exceed the safe height.
   rapids, pierce points and the cut order. Text is escaped.
 - `toolpathSummary(tp)`: parts, pierces, cut and rapid length, and a time estimate.
 
+## In documents: the `cut-plan` fence
+
+Markdoc documents can show a plan with a ` ```cut-plan ` fence holding
+`{"profile": <ragbaz.cut-profile/1>, "process": {…}}`. It is one of the
+data-only visualization profiles in `src/content/visualizations.js`, next to
+` ```cad-model `.
+
+- **Validation.** The fence is checked like every visualization: JSON only,
+  bounded size, no callbacks or URLs, and no fields beyond `profile` and
+  `process`.
+- **Rendering.** The planner runs, and the document shows:
+  - a static, allowlisted SVG of the sheet, with outlines, holes, lead-ins,
+    rapids and numbered pierces;
+  - a table of the cut order, with each contour's size after the kerf and
+    its pierce point;
+  - the totals and the planner's warnings;
+  - the fence's source, as inert text.
+- **What it never does.** It never emits G-code and has no interactive
+  adapter. The description comes from the document's
+  `visualizations.descriptions`, like any other figure.
+
+The workshop study (`examples/cnc-plasma-workshop/cnc-plasma-workshop.md`)
+uses it for the table's own parts.
+
 ## DXF in and out
 
 `src/cam/dxf.js` (`@ragbaz/common/cam/dxf`) converts between cut profiles and
