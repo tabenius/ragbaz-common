@@ -15,19 +15,22 @@
     "name": "S235 steel",
     "thicknessMm": 6
   },
-  "toolpathSha256": "b113ec0788a33891195dd1519cc4b2951369939acde2037bbb0f995b698edc66",
+  "toolpathSha256": "c6f651d4b1b6f6a0870e576a11823ccd45441794d4db468107326461bf8a9dec",
   "gcode": {
-    "sha256": "fcbf7e78f6e4d1b35b4ec72fd98155fca8bbd83237fbe6c81d96b4990b7e6cdc",
-    "bytes": 7430,
-    "lines": 500
+    "sha256": "a078c31d9ee9b67c236fb027f562633953ef574981821b757c8188ba3d59f6de",
+    "bytes": 7565,
+    "lines": 504
   },
   "plan": {
     "parts": 12,
     "pierces": 32,
     "cutLengthMm": 11921,
-    "rapidLengthMm": 3558,
-    "estimatedSeconds": 516,
-    "warnings": []
+    "rapidLengthMm": 3909.7,
+    "rapidsOverCut": 2,
+    "estimatedSeconds": 518,
+    "warnings": [
+      "2 rapids pass over cut parts (slat-1, slat-2, slat-3, slat-4); a tipped part can catch the torch. The G-code rises to 40 mm (clearHeight) for them"
+    ]
   },
   "check": {
     "ok": true,
@@ -35,7 +38,7 @@
     "warnings": [],
     "pierces": 32,
     "cutLengthMm": 11921,
-    "estimatedSeconds": 510,
+    "estimatedSeconds": 513,
     "cutAtFeedFraction": 0.994,
     "bounds": [
       0,
@@ -43,7 +46,7 @@
       1.5,
       960.75,
       430.75,
-      25
+      40
     ]
   }
 }

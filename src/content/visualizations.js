@@ -234,14 +234,15 @@ function cutPlanTree(value, id) {
   const X = x => number(margin + x * k), Y = y => number(height - margin - y * k);
   const children = [
     el('title', { id: `${id}-title` }, [value.alt]),
-    el('desc', { id: `${id}-desc` }, [`Plasma cut plan: ${summary.parts} part${summary.parts === 1 ? '' : 's'}, ${summary.pierces} pierce${summary.pierces === 1 ? '' : 's'}, ${Math.round(summary.cutLengthMm)} mm of cut on a ${W} × ${H} mm sheet. Outlines blue, holes red, lead-ins green, rapids grey; the cut order is in the adjacent table.`]),
+    el('desc', { id: `${id}-desc` }, [`Plasma cut plan: ${summary.parts} part${summary.parts === 1 ? '' : 's'}, ${summary.pierces} pierce${summary.pierces === 1 ? '' : 's'}, ${Math.round(summary.cutLengthMm)} mm of cut on a ${W} × ${H} mm sheet. Outlines blue, holes red, lead-ins green, rapids grey${summary.rapidsOverCut ? `, ${summary.rapidsOverCut} rapid${summary.rapidsOverCut === 1 ? '' : 's'} over cut parts orange` : ''}; the cut order is in the adjacent table.`]),
     el('rect', { x: X(0), y: Y(H), width: number(W * k), height: number(H * k), fill: '#e9ecee', stroke: '#6b7780', 'stroke-width': '1' }),
   ];
   let at = [0, 0], order = 0;
   for (const part of plan.parts) for (const c of part.contours) {
     order++;
     const stroke = c.role === 'hole' ? '#c0392b' : '#1f4e79';
-    children.push(el('line', { x1: X(at[0]), y1: Y(at[1]), x2: X(c.leadFrom[0]), y2: Y(c.leadFrom[1]), stroke: '#9aa3a9', 'stroke-width': '0.6' }));
+    const over = c.rapidOver?.length > 0;
+    children.push(el('line', { x1: X(at[0]), y1: Y(at[1]), x2: X(c.leadFrom[0]), y2: Y(c.leadFrom[1]), stroke: over ? '#d35400' : '#9aa3a9', 'stroke-width': over ? '1.2' : '0.6' }));
     children.push(el('line', { x1: X(c.leadFrom[0]), y1: Y(c.leadFrom[1]), x2: X(c.start[0]), y2: Y(c.start[1]), stroke: '#2e8b57', 'stroke-width': '1.5' }));
     if (c.kind === 'circle') children.push(el('circle', { cx: X(c.center[0]), cy: Y(c.center[1]), r: number(Math.max(0.5, c.radius * k)), fill: 'none', stroke, 'stroke-width': '1.5' }));
     else children.push(el('polyline', { points: [...c.path, c.path[0]].map(([x, y]) => `${X(x)},${Y(y)}`).join(' '), fill: 'none', stroke, 'stroke-width': '1.5', 'stroke-linejoin': 'round' }));

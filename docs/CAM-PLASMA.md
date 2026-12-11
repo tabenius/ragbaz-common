@@ -43,12 +43,15 @@ boundary, the rest are holes. Everything is normalised to millimetres.
 ordered parts, each with its contours in cutting order, all in millimetres.
 Each contour has its `role`, `direction`, the pierce point `leadFrom`, the
 `start` of the cut on the loop, and either a `path` or a `center` and `radius`.
-It also carries `warnings` that a person should read.
+A contour whose rapid passes over a part already cut also has `rapidOver`, the
+ids of those parts. The toolpath also carries `warnings` that a person should
+read.
 
-`process` (all required, in mm, mm/min and s): `kerf`, `feedRate`,
-`pierceDelay`, `pierceHeight`, `cutHeight`, `safeHeight`, `leadIn` and
-`rapidRate`, each within a fixed range. The cut height may not exceed the
-pierce height, which may not exceed the safe height.
+`process` (in mm, mm/min and s): `kerf`, `feedRate`, `pierceDelay`,
+`pierceHeight`, `cutHeight`, `safeHeight`, `leadIn` and `rapidRate` are
+required, each within a fixed range. The cut height may not exceed the pierce
+height, which may not exceed the safe height. The optional `clearHeight` (from
+the safe height up to 100 mm) is the height for rapids over cut parts.
 
 ## Planning rules
 
@@ -64,7 +67,22 @@ pierce height, which may not exceed the safe height.
   The cut starts at the middle of the longest edge, away from corners. The
   lead-in shrinks for small holes and is refused below 0.5 mm.
 - **Order.** Parts are cut nearest-first from the origin (ties by id), and so
-  are the holes within a part.
+  are the holes within a part. The next part is chosen before the current
+  one's outer contour is planned.
+- **Tip-ups.** A part cut free can tilt up and catch the torch, so rapids avoid
+  passing over cut parts:
+  - An outer contour starts, and so ends, on the longest edge that faces the
+    next part (or home, after the last one). The edge must be at least 4
+    lead-ins and 10 mm long. The rapid then leaves the part instead of
+    crossing it.
+  - A rapid that still passes over a cut part gets `rapidOver`. The G-code
+    marks it with a comment, and rises to `clearHeight` first when that is
+    above the safe height. The SVG draws it in orange, the summary counts it
+    (`rapidsOverCut`), and a warning lists the parts.
+  - Rapids out of a hole start over its slug, which has dropped or tipped
+    already, so slugs are not counted.
+  - On the workshop sheet this takes the crossings from 5 to 2 (the returns
+    from the top of a column of slats), for 10% more rapid travel.
 - **Envelope.** Every compensated point and pierce point must stay on the sheet.
 - **Neighbours.** A lead-in may not pierce another part's material, nor come
   within the kerf of its outline. Leave more gap between parts than the
@@ -96,7 +114,8 @@ pierce height, which may not exceed the safe height.
     controller does slow down on long runs of tiny segments.
 - `toolpathSvg(tp)`: the sheet, the cuts (outer contours blue, holes red), lead-ins, dashed
   rapids, pierce points and the cut order. Text is escaped.
-- `toolpathSummary(tp)`: parts, pierces, cut and rapid length, and a time estimate.
+- `toolpathSummary(tp)`: parts, pierces, cut and rapid length, the rapids over
+  cut parts (`rapidsOverCut`), and a time estimate.
 
 ## In documents: the `cut-plan` fence
 
@@ -260,7 +279,7 @@ true-shape nester, since parts do not interlock or fill each other's holes.
 
 True-shape nesting, arc-aware kerf offsetting (arcs are offset as short
 lines and refitted in the G-code), common-line cutting, torch height
-control, tip-up avoidance on rapids, bevel cutting, and material-specific cut
+control, routing rapids around cut parts (they are lifted instead), bevel cutting, and material-specific cut
 charts. The output is a planning aid. A person checks the G-code against
 their own machine, torch and material before cutting. Plasma cutting needs
 fume extraction, eye protection and a fire watch, and nothing here replaces those.

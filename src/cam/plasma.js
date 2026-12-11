@@ -285,7 +285,7 @@ const PROCESS_LIMITS = {
 /** Check process parameters (all in mm, mm/min and seconds). */
 export function validateProcess(process) {
   if (!isObject(process)) fail('Process parameters are required');
-  onlyKeys(process, Object.keys(PROCESS_LIMITS), 'process');
+  onlyKeys(process, [...Object.keys(PROCESS_LIMITS), 'clearHeight'], 'process');
   const out = {};
   for (const [k, [lo, hi]] of Object.entries(PROCESS_LIMITS)) {
     const v = process[k];
@@ -294,8 +294,31 @@ export function validateProcess(process) {
   }
   if (out.cutHeight > out.pierceHeight) fail('Cut height must not exceed pierce height');
   if (out.safeHeight < out.pierceHeight) fail('Safe height must be at least the pierce height');
+  // Optional: the height for a rapid that passes over a part already cut,
+  // which may have tipped up. Defaults to the safe height.
+  if (process.clearHeight !== undefined) {
+    const v = process.clearHeight;
+    if (!finite(v) || v < out.safeHeight || v > 100) fail('Process clearHeight must be between the safe height and 100');
+    out.clearHeight = v;
+  }
   return Object.freeze(out);
 }
+
+/**
+ * Whether a rapid a→b passes over a cut part: it crosses the part's outline
+ * or ends inside it. Bounds first, so most pairs cost four comparisons.
+ */
+function crossesShape(a, b, shape) {
+  const [x0, y0, x1, y1] = shape.bounds;
+  if (Math.max(a[0], b[0]) < x0 || Math.min(a[0], b[0]) > x1 || Math.max(a[1], b[1]) < y0 || Math.min(a[1], b[1]) > y1) return false;
+  if (inside(a, shape.outer) || inside(b, shape.outer)) return true;
+  const poly = shape.outer;
+  for (let i = 0; i < poly.length; i++) if (segmentsCross(a, b, poly[i], poly[(i + 1) % poly.length])) return true;
+  return false;
+}
+
+/** `rapidOver` appears in a toolpath only on rapids that pass over cut parts. */
+const overField = (c) => (c.rapidOver?.length ? { rapidOver: Object.freeze([...c.rapidOver]) } : {});
 
 /** Start a closed loop at index k. */
 const rotate = (pts, k) => pts.slice(k).concat(pts.slice(0, k));
@@ -304,7 +327,7 @@ const rotate = (pts, k) => pts.slice(k).concat(pts.slice(0, k));
  * One planned contour: the kerf-compensated loop in cutting direction, its
  * lead-in point on the scrap side, and where the cut starts on the loop.
  */
-function planContour(contour, role, process, sheet, where) {
+function planContour(contour, role, process, sheet, where, toward = null) {
   const half = process.kerf / 2;
   const grow = role === 'outer' ? half : -half;
   if (contour.kind === 'circle') {
@@ -320,12 +343,26 @@ function planContour(contour, role, process, sheet, where) {
   }
   const loop = offsetPolygon(contour.points, grow);
   if (!loop) fail(`${where}: contour is too small or too sharp for this kerf`);
-  // Start at the middle of the longest edge, away from corners.
-  let best = 0, bestLen = -1;
-  for (let i = 0; i < loop.length; i++) {
-    const l = dist(loop[i], loop[(i + 1) % loop.length]);
-    if (l > bestLen + EPS) { best = i; bestLen = l; }
+  // Start at the middle of the longest edge, away from corners. An outer cut
+  // ends where it starts, so with `toward` (where the torch goes next) it
+  // starts on the longest edge that faces there and is long enough to start
+  // on cleanly (4 lead-ins, at least 10 mm): the next rapid then leaves the
+  // part instead of crossing it.
+  const lens = loop.map((p, i) => dist(p, loop[(i + 1) % loop.length]));
+  let best = 0;
+  for (let i = 1; i < loop.length; i++) if (lens[i] > lens[best] + EPS) best = i;
+  if (role === 'outer' && toward) {
+    const faces = (i) => {
+      const [p, q] = [loop[i], loop[(i + 1) % loop.length]];
+      return ((q[1] - p[1]) * (toward[0] - p[0]) - (q[0] - p[0]) * (toward[1] - p[1])) > EPS; // right of a CCW edge: outside
+    };
+    let pick = -1;
+    for (let i = 0; i < loop.length; i++) {
+      if (lens[i] >= Math.max(4 * process.leadIn, 10) && faces(i) && (pick < 0 || lens[i] > lens[pick] + EPS)) pick = i;
+    }
+    if (pick >= 0) best = pick;
   }
+  const bestLen = lens[best];
   const a = loop[best], b = loop[(best + 1) % loop.length];
   const start = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   const outward = [(b[1] - a[1]) / bestLen, -(b[0] - a[0]) / bestLen]; // loop is CCW
@@ -365,31 +402,55 @@ export function planPlasmaCut(input, processInput) {
     const gap = Math.min(...byId.get(part.within).holes.map((h) => polygonGap(island, contourPolygon(h))));
     if (gap < process.kerf) fail(`${part.id}: ${gap.toFixed(2)} mm from the edge of ${part.within}'s hole, under the ${process.kerf} mm kerf`);
   }
-  const remaining = [...profile.parts];
-  const ordered = [];
-  while (remaining.length) {
-    // Nearest part (by its bounds' lower-left corner), ties by id: deterministic.
-    // A part with an island still uncut in one of its holes waits for it, or
-    // the island would drop with the hole's slug.
-    const ready = remaining.filter((p) => !remaining.some((q) => q.within === p.id));
-    ready.sort((a, b) => dist(at, [a.bounds[0], a.bounds[1]]) - dist(at, [b.bounds[0], b.bounds[1]]) || (a.id < b.id ? -1 : 1));
-    const part = ready[0];
-    remaining.splice(remaining.indexOf(part), 1);
-    const holes = part.holes.map((h, i) => {
+  // Each contour's plan does not depend on the order, so plan them once.
+  const plans = new Map(profile.parts.map((part) => [part.id, {
+    holes: part.holes.map((h, i) => {
       if (h.kind === 'circle' && 2 * h.radius < 1.5 * t) warnings.push(`${part.id}: hole ${i} is ${(2 * h.radius).toFixed(1)} mm across, under 1.5× the ${t} mm material; expect a tapered hole, or drill it`);
       return planContour(h, 'hole', process, profile.sheet, `${part.id} hole ${i}`);
-    });
+    }),
+  }]));
+  // A part that is cut out may tip up and catch the torch. Each outer cut
+  // starts (and so ends) facing the next part, so the rapid leaves it; a
+  // rapid that still passes over a cut part is marked and lifted.
+  const cut = [];
+  const over = (a, b) => cut.filter((c) => crossesShape(a, b, c)).map((c) => c.id);
+  const remaining = [...profile.parts];
+  const ordered = [];
+  // Nearest part (by its bounds' lower-left corner), ties by id: deterministic.
+  // A part with an island still uncut in one of its holes waits for it, or
+  // the island would drop with the hole's slug.
+  const nearest = () => {
+    const ready = remaining.filter((p) => !remaining.some((q) => q.within === p.id));
+    ready.sort((a, b) => dist(at, [a.bounds[0], a.bounds[1]]) - dist(at, [b.bounds[0], b.bounds[1]]) || (a.id < b.id ? -1 : 1));
+    return ready[0];
+  };
+  let part = nearest();
+  while (part) {
+    remaining.splice(remaining.indexOf(part), 1);
+    const { holes: planned } = plans.get(part.id);
+    const holes = [...planned];
     // Holes nearest-neighbour, then the outer contour last.
-    const holeOrder = [];
+    const contours = [];
     while (holes.length) {
       holes.sort((a, b) => dist(at, a.leadFrom) - dist(at, b.leadFrom));
       const h = holes.shift();
-      holeOrder.push(h);
+      contours.push({ ...h, rapidOver: over(at, h.leadFrom) });
       at = h.start;
     }
-    const outer = planContour(part.outer, 'outer', process, profile.sheet, `${part.id} outer`);
+    // The part that goes next is chosen now, from here, so the outer cut can
+    // end facing it; after the last part the torch goes home.
+    const next = nearest();
+    const outer = planContour(part.outer, 'outer', process, profile.sheet, `${part.id} outer`, next ? [next.bounds[0], next.bounds[1]] : [0, 0]);
+    contours.push({ ...outer, rapidOver: over(at, outer.leadFrom) });
     at = outer.start;
-    ordered.push({ part: part.id, contours: [...holeOrder, outer] });
+    cut.push({ id: part.id, bounds: part.bounds, outer: contourPolygon(part.outer) });
+    ordered.push({ part: part.id, contours });
+    part = next;
+  }
+  const crossings = ordered.flatMap((p) => p.contours).filter((c) => c.rapidOver.length);
+  if (crossings.length) {
+    const ids = [...new Set(crossings.flatMap((c) => c.rapidOver))].sort();
+    warnings.push(`${crossings.length} rapid${crossings.length === 1 ? '' : 's'} pass${crossings.length === 1 ? 'es' : ''} over cut parts (${ids.join(', ')}); a tipped part can catch the torch. The G-code rises to ${process.clearHeight ?? process.safeHeight} mm (clearHeight) for ${crossings.length === 1 ? 'it' : 'them'}`);
   }
   const [W, H] = [profile.sheet.widthMm, profile.sheet.heightMm];
   for (const { part, contours } of ordered) for (const c of contours) {
@@ -421,8 +482,8 @@ export function planPlasmaCut(input, processInput) {
     parts: Object.freeze(ordered.map(({ part, contours }) => Object.freeze({
       id: part,
       contours: Object.freeze(contours.map((c) => Object.freeze(c.kind === 'circle'
-        ? { role: c.role, kind: 'circle', direction: c.direction, leadFrom: freezePt(c.leadFrom), start: freezePt(c.start), center: freezePt(c.center), radius: round(c.radius) }
-        : { role: c.role, kind: 'polygon', direction: c.direction, leadFrom: freezePt(c.leadFrom), start: freezePt(c.start), path: Object.freeze(c.path.map(freezePt)) }))),
+        ? { role: c.role, kind: 'circle', direction: c.direction, leadFrom: freezePt(c.leadFrom), start: freezePt(c.start), center: freezePt(c.center), radius: round(c.radius), ...overField(c) }
+        : { role: c.role, kind: 'polygon', direction: c.direction, leadFrom: freezePt(c.leadFrom), start: freezePt(c.start), path: Object.freeze(c.path.map(freezePt)), ...overField(c) }))),
     }))),
     warnings: Object.freeze(warnings),
   });
@@ -441,9 +502,10 @@ function contourLength(c) {
 /** Lengths, pierce count and a time estimate for a planned toolpath. */
 export function toolpathSummary(tp) {
   if (tp?.version !== TOOLPATH_VERSION) fail('Expected a ragbaz.toolpath/1 document');
-  let cut = 0, rapid = 0, pierces = 0, at = [0, 0];
+  let cut = 0, rapid = 0, pierces = 0, over = 0, at = [0, 0];
   for (const part of tp.parts) for (const c of part.contours) {
     rapid += dist(at, c.leadFrom);
+    if (c.rapidOver?.length) over++;
     cut += contourLength(c);
     pierces++;
     at = c.start;
@@ -452,7 +514,7 @@ export function toolpathSummary(tp) {
   const { feedRate, rapidRate, pierceDelay } = tp.process;
   const seconds = (cut / feedRate) * 60 + (rapid / rapidRate) * 60 + pierces * (pierceDelay + 1);
   const r1 = (v) => Math.round(v * 10) / 10;
-  return { parts: tp.parts.length, pierces, cutLengthMm: r1(cut), rapidLengthMm: r1(rapid), estimatedSeconds: Math.round(seconds), warnings: [...tp.warnings] };
+  return { parts: tp.parts.length, pierces, cutLengthMm: r1(cut), rapidLengthMm: r1(rapid), rapidsOverCut: over, estimatedSeconds: Math.round(seconds), warnings: [...tp.warnings] };
 }
 
 // ── arc fitting ────────────────────────────────────────────────────────
@@ -560,6 +622,10 @@ export function toolpathGcode(tp, { dialect = 'linuxcnc', arcTolerance = 0.02 } 
   for (const part of tp.parts) {
     lines.push(comment(`part ${part.id}`));
     for (const c of part.contours) {
+      if (c.rapidOver?.length) {
+        lines.push(comment(`rapid over cut ${c.rapidOver.join(' ')}: clear height`));
+        if ((p.clearHeight ?? p.safeHeight) > p.safeHeight) lines.push(`G0 Z${f(p.clearHeight)}`);
+      }
       lines.push(`G0 ${xy(c.leadFrom)}`, `G0 Z${f(p.pierceHeight)}`, d.on);
       if (p.pierceDelay > 0) lines.push(d.dwell(f(p.pierceDelay)));
       lines.push(`G1 Z${f(p.cutHeight)} F${f(Math.min(p.feedRate, 1000))}`, `G1 ${xy(c.start)} F${f(p.feedRate)}`);
@@ -595,7 +661,7 @@ export function toolpathSvg(tp) {
   let at = [0, 0], order = 0;
   for (const part of tp.parts) for (const c of part.contours) {
     order++;
-    parts.push(`<line class="rapid" x1="${n(at[0])}" y1="${n(Y(at[1]))}" x2="${n(c.leadFrom[0])}" y2="${n(Y(c.leadFrom[1]))}"/>`);
+    parts.push(`<line class="rapid${c.rapidOver?.length ? ' over' : ''}" x1="${n(at[0])}" y1="${n(Y(at[1]))}" x2="${n(c.leadFrom[0])}" y2="${n(Y(c.leadFrom[1]))}"/>`);
     parts.push(`<line class="lead" x1="${n(c.leadFrom[0])}" y1="${n(Y(c.leadFrom[1]))}" x2="${n(c.start[0])}" y2="${n(Y(c.start[1]))}"/>`);
     if (c.kind === 'circle') parts.push(`<circle class="cut ${c.role}" cx="${n(c.center[0])}" cy="${n(Y(c.center[1]))}" r="${n(c.radius)}"/>`);
     else parts.push(`<polygon class="cut ${c.role}" points="${c.path.map(([x, y]) => `${n(x)},${n(Y(y))}`).join(' ')}"/>`);
@@ -606,7 +672,7 @@ export function toolpathSvg(tp) {
   const label = `${tp.title}: ${tp.parts.length} parts, ${order} pierces, on ${n(W)} × ${n(H)} mm ${tp.material.name}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(label)}" viewBox="${n(-m)} ${n(-m)} ${n(W + 2 * m)} ${n(H + 2 * m)}">`
     + `<style>.sheet{fill:#e9ecee;stroke:#6b7780;stroke-width:${n(stroke)}}.cut{fill:none;stroke-width:${n(stroke * 1.5)}}.outer{stroke:#1f4e79}.hole{stroke:#c0392b}`
-    + `.lead{stroke:#2e8b57;stroke-width:${n(stroke * 1.5)}}.rapid{stroke:#8a939a;stroke-width:${n(stroke)};stroke-dasharray:${n(stroke * 6)} ${n(stroke * 4)}}`
+    + `.lead{stroke:#2e8b57;stroke-width:${n(stroke * 1.5)}}.rapid{stroke:#8a939a;stroke-width:${n(stroke)};stroke-dasharray:${n(stroke * 6)} ${n(stroke * 4)}}.rapid.over{stroke:#d35400}`
     + `.pierce{fill:#f39c12}text{font:${n(stroke * 9)}px sans-serif;fill:#333}</style>`
     + `<title>${esc(label)}</title><rect class="sheet" x="0" y="0" width="${n(W)}" height="${n(H)}"/>${parts.join('')}</svg>`;
 }
