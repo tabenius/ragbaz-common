@@ -3,11 +3,11 @@
     "parts": 12,
     "pierces": 32,
     "cutLengthMm": 11921,
-    "rapidLengthMm": 3909.7,
-    "rapidsOverCut": 2,
-    "estimatedSeconds": 518,
+    "rapidLengthMm": 3437.6,
+    "rapidsOverCut": 1,
+    "estimatedSeconds": 515,
     "warnings": [
-      "2 rapids pass over cut parts (slat-1, slat-2, slat-3, slat-4); a tipped part can catch the torch. The G-code rises to 40 mm (clearHeight) for them"
+      "1 rapid passes over cut parts (gusset-2); a tipped part can catch the torch. The G-code rises to 40 mm (clearHeight) for it"
     ]
   },
   "check": {
@@ -16,7 +16,7 @@
     "warnings": [],
     "pierces": 32,
     "cutLengthMm": 11921,
-    "estimatedSeconds": 513,
+    "estimatedSeconds": 510,
     "cutAtFeedFraction": 0.994,
     "bounds": [
       0,
@@ -27,26 +27,26 @@
       40
     ]
   },
-  "gcodeSha256": "a078c31d9ee9b67c236fb027f562633953ef574981821b757c8188ba3d59f6de",
+  "gcodeSha256": "60f775f05e49b9cc74fca5e4c90cb414204543cc6262f9549ab3f0495c4aeda0",
   "feedStudy": [
     {
       "feedRate": 1600,
-      "estimatedSeconds": 513,
+      "estimatedSeconds": 510,
       "cutAtFeedFraction": 0.994
     },
     {
       "feedRate": 3000,
-      "estimatedSeconds": 307,
+      "estimatedSeconds": 305,
       "cutAtFeedFraction": 0.971
     },
     {
       "feedRate": 5000,
-      "estimatedSeconds": 217,
+      "estimatedSeconds": 214,
       "cutAtFeedFraction": 0.917
     },
     {
       "feedRate": 8000,
-      "estimatedSeconds": 171,
+      "estimatedSeconds": 168,
       "cutAtFeedFraction": 0.811
     }
   ]

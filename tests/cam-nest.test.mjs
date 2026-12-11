@@ -54,3 +54,10 @@ test('inch requests are nested in millimetres; bad requests are refused', () => 
   assert.throws(() => nestParts(request, { gap: -1 }), /Gap/);
   assert.throws(() => nestParts({ ...request, parts: [{ id: 'bow', contours: [{ points: [[0, 0], [50, 50], [50, 0], [0, 50]] }] }] }), /crosses itself|no area/);
 });
+
+test('a sheet holds at most 64 parts, however small, and the rest go on the next', () => {
+  const r = nestParts({ ...request, parts: [square('chip', 30, 150)] }, { gap: 10 });
+  assert.deepEqual(r.sheets.map((s) => s.parts.length), [64, 64, 22]);
+  for (const s of r.sheets) assert.ok(validateCutProfile(s));
+  assert.deepEqual(r.unplaced, []);
+});

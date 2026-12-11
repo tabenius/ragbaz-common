@@ -109,11 +109,11 @@ can cut the first sheet from the same program before the table exists.
 | Plan | Value |
 | --- | --- |
 | Pierces | 32 |
-| Rapids over cut parts (raised to 40 mm) | 2 |
+| Rapids over cut parts (raised to 40 mm) | 1 |
 | Cut length | 11.9 m |
-| Simulated time at 1600 mm/min | 8 min 33 s |
+| Simulated time at 1600 mm/min | 8 min 30 s |
 | Cut at programmed feed | 99.4 % |
-| Program SHA-256 | `a078c31d9ee9b67c…` |
+| Program SHA-256 | `60f775f05e49b9cc…` |
 
 The feed study holds the parts fixed and raises the feed, as for thinner
 material. The time falls, but more of the cut slows down in corners, where
@@ -121,10 +121,10 @@ plasma leaves dross:
 
 | Feed (mm/min) | Simulated time | Cut at feed |
 | ---: | ---: | ---: |
-| 1600 | 8 min 33 s | 99.4 % |
-| 3000 | 5 min 07 s | 97.1 % |
-| 5000 | 3 min 37 s | 91.7 % |
-| 8000 | 2 min 51 s | 81.1 % |
+| 1600 | 8 min 30 s | 99.4 % |
+| 3000 | 5 min 05 s | 97.1 % |
+| 5000 | 3 min 34 s | 91.7 % |
+| 8000 | 2 min 48 s | 81.1 % |
 
 AI may draft the part profiles, but the planner, the G-code check and the job
 hash are deterministic gates it cannot change. As an opt-in, the job can become
