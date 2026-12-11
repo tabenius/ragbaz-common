@@ -174,20 +174,20 @@ test('an outer cut ends facing the next part, so the rapid leaves it', () => {
 });
 
 test('a rapid over a cut part is marked, warned about and lifted to the clear height', async () => {
-  // The workshop sheet: nearest-first goes up each column of slats, then back
-  // down past them to the next row, so two rapids cannot avoid cut parts.
+  // The workshop sheet: the order avoids all but one rapid over a cut part,
+  // from the last gusset back past the middle one.
   const ws = await import('../examples/cnc-plasma-workshop/cam/parts.mjs');
   const tp = planPlasmaCut(ws.profile, { ...ws.process, clearHeight: 45 });
   const marked = tp.parts.flatMap((p) => p.contours).filter((c) => c.rapidOver);
-  assert.deepEqual(marked.map((c) => [...c.rapidOver]), [['slat-1', 'slat-3'], ['slat-2', 'slat-4']]);
-  assert.equal(toolpathSummary(tp).rapidsOverCut, 2);
-  assert.match(tp.warnings.at(-1), /^2 rapids pass over cut parts \(slat-1, slat-2, slat-3, slat-4\).*45 mm/);
+  assert.deepEqual(marked.map((c) => [...c.rapidOver]), [['gusset-2']]);
+  assert.equal(toolpathSummary(tp).rapidsOverCut, 1);
+  assert.match(tp.warnings.at(-1), /^1 rapid passes over cut parts \(gusset-2\).*45 mm.*for it$/);
   const g = toolpathGcode(tp).split('\n');
-  const at = g.findIndex((l) => /rapid over cut slat-1 slat-3/.test(l));
+  const at = g.findIndex((l) => /rapid over cut gusset-2/.test(l));
   assert.ok(at > 0);
   assert.equal(g[at + 1], 'G0 Z45');
   assert.match(g[at + 2], /^G0 X/);
-  assert.equal((toolpathSvg(tp).match(/class="rapid over"/g) || []).length, 2);
+  assert.equal((toolpathSvg(tp).match(/class="rapid over"/g) || []).length, 1);
   // Without clearHeight the rapid stays at the safe height but is still marked.
   const { clearHeight, ...noClear } = ws.process;
   const plain = toolpathGcode(planPlasmaCut(ws.profile, noClear)).split('\n');
@@ -201,4 +201,15 @@ test('clearHeight is optional and must be at least the safe height', () => {
   assert.throws(() => validateProcess({ ...process, clearHeight: 10 }), /clearHeight/);
   assert.throws(() => validateProcess({ ...process, clearHeight: 101 }), /clearHeight/);
   assert.throws(() => validateProcess({ ...process, clearance: 40 }), /process/);
+});
+
+test('the order prefers a part the rapid reaches without passing over cut parts', async () => {
+  // Plain nearest-first on the workshop sheet passes over cut parts 5 times
+  // (2 with facing starts alone); the crossing penalty leaves 1, with less travel.
+  const ws = await import('../examples/cnc-plasma-workshop/cam/parts.mjs');
+  const s = toolpathSummary(planPlasmaCut(ws.profile, ws.process));
+  assert.equal(s.rapidsOverCut, 1);
+  assert.ok(s.rapidLengthMm < 3500, `rapids ${s.rapidLengthMm} mm`);
+  assert.deepEqual(planPlasmaCut(ws.profile, ws.process).parts.map((p) => p.id),
+    ['gantry-left', 'slat-1', 'slat-3', 'slat-5', 'slat-6', 'slat-4', 'slat-2', 'gusset-2', 'gusset-3', 'gusset-1', 'z-plate', 'gantry-right']);
 });
