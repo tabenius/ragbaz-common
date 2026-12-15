@@ -24,7 +24,9 @@ const inline = (s) => esc(s)
   .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+|\/[^)\s]*)\)/g, (_, t, u) => `<a href="${u}">${t}</a>`);
 const para = (list = []) => list.map((p) => `<p>${inline(p)}</p>`).join('\n');
 const gh = (path) => `${SITE.repo}/blob/${SITE.branch}/${path}`;
-const url = (...parts) => `${SITE.base}/${parts.filter(Boolean).join('/')}${parts.length ? '/' : ''}`;
+// Links without a trailing slash: ragbaz.cc serves /packages/common/cam from
+// packages/common/cam/index.html and redirects the slashed form.
+const url = (...parts) => [SITE.base, ...parts.filter(Boolean)].join('/');
 
 /** Run an example module; imports of this package resolve to its own files. */
 async function runExample(code, scratch, name) {
