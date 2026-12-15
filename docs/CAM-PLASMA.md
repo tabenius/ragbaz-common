@@ -1,5 +1,8 @@
 # Plasma CAM
 
+> Guide and live examples: [ragbaz.cc/packages/common/cam](https://ragbaz.cc/packages/common/cam).
+> A planning aid: check every program on your own machine, torch and material before cutting.
+
 `src/cam/plasma.js` (`@ragbaz/common/cam/plasma`) turns a data-only 2D cut
 profile into a planned plasma toolpath, G-code and an SVG preview. It is the
 CAM half of the CNC plasma workshop: the CAD study models the workshop and the

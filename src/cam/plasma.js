@@ -21,6 +21,8 @@
 // What it does not do: automatic nesting, arcs other than full circles, common-line cutting, torch height control, or any guarantee that a
 // machine, material or operator is safe. It is a planning aid; a person checks
 // the G-code on their machine.
+//
+// Guide and examples: https://ragbaz.cc/packages/common/cam/plasma
 
 export const PROFILE_VERSION = 'ragbaz.cut-profile/1';
 export const TOOLPATH_VERSION = 'ragbaz.toolpath/1';

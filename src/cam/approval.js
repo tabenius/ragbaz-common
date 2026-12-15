@@ -24,6 +24,8 @@
 // a credential. Whether an approval really came from the instance's Ephor is
 // for `verifyApproval` to decide (a signature or chain check the loader
 // owns); without one the gate refuses.
+//
+// Guide and examples: https://ragbaz.cc/packages/common/cam/approval
 
 import { canonicalJson, sha256Hex, verifyCamJob, JOB_VERSION } from './job.js';
 

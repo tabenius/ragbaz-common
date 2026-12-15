@@ -14,6 +14,8 @@
 // holes of parts that are themselves in holes), so it wastes some material a
 // person or a true-shape nester would use. Every sheet it returns is a valid
 // cut profile in mm.
+//
+// Guide and examples: https://ragbaz.cc/packages/common/cam/nest
 
 import { validateCutProfile, PROFILE_MAX_PARTS, PROFILE_VERSION } from './plasma.js';
 

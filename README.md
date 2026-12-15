@@ -1,11 +1,90 @@
 # ragbaz-common
 
-Shared, dependency-light components for RAGBAZ Cloudflare Workers. One
-implementation, several products: the museum, the gifts/artifacts worker, and
-future sites should not each grow their own login, pseudonym rules or abuse
-gate.
+Open building blocks from RAGBAZ, in small, deterministic JavaScript modules:
+CAM for CNC plasma cutting (toolpaths, nesting, G-code checks and approvals),
+self-contained technical documents with live CAD/CAM figures, and the identity
+and request primitives the RAGBAZ Cloudflare Workers share.
 
-Read `AGENTS.md` first, then `PROVENANCE.md` for what was extracted from where.
+Pages with examples: **[ragbaz.cc/packages/common](https://ragbaz.cc/packages/common)**
+
+<p align="center">
+  <img src="docs/images/nest-in-holes.svg" alt="A 1200 × 450 mm steel sheet with 21 nested parts: small tabs and a gusset cut inside two frames' windows and a ring's hole, every cut numbered in order, with dashed rapids, three of them routed around parts already cut." width="860">
+  <br><em>Parts nested on one sheet, 13 of them inside other parts' holes and cut first, with the rapids routed around parts already cut (<code>cam/nest</code> + <code>cam/plasma</code>; <code>node scripts/readme-figures.mjs</code>).</em>
+</p>
+
+## Install
+
+It is not published on npm yet: install it from Git, and pin a commit for anything that matters.
+
+```bash
+npm install github:tabenius/ragbaz-common
+```
+
+```bash
+npm install github:tabenius/ragbaz-common#<commit>
+```
+
+Modules are imported by path, and need no build step:
+
+```js
+import { nestParts } from '@ragbaz/common/cam/nest';
+import { planPlasmaCut, toolpathGcode, toolpathSummary } from '@ragbaz/common/cam/plasma';
+
+const { sheets } = nestParts(request, { gap: 12 });            // parts → sheets
+const toolpath = planPlasmaCut(sheets[0], process);           // kerf, lead-ins, order
+console.log(toolpathSummary(toolpath));                       // lengths, pierces, time, warnings
+const gcode = toolpathGcode(toolpath, { dialect: 'linuxcnc' }); // or 'grbl'
+```
+
+## What people use it for
+
+- **Cutting parts on a hobby or workshop plasma table.**
+  - Describe the parts as data, or read them from DXF.
+  - Nest them on sheets, putting small parts in large parts' holes.
+  - Plan the cut with kerf compensation, lead-ins and tip-up-aware ordering.
+  - Check the G-code against your own machine before the torch fires.
+- **Letting an AI help without trusting it.**
+  - An agent proposes a cut profile or process.
+  - Validation, your own cut chart (`cam/chart`) and the G-code simulator check it.
+  - The program is bound to its exact bytes by SHA-256.
+  - Optionally a named person approves it as an Ephor hold before the machine may load it.
+- **Writing a build log or a workshop report** in Markdoc, with live cut plans,
+  3D CAD scenes, charts and graphs. It builds into one self-contained HTML file
+  that opens offline: [the CNC plasma workshop](examples/cnc-plasma-workshop/).
+- **Comparing designs in the open.** CAD studies (`ragbaz.cad-study/v1`) state
+  their alternatives, evidence and disagreements, so people and agents can
+  review a design asynchronously through Git.
+- **Building passkey-only, pseudonymous services** on Cloudflare Workers, with
+  the login, session, recovery and abuse-gate rules described below.
+
+<p align="center">
+  <img src="examples/cnc-plasma-workshop/alt-0.png" alt="A 3D CAD study of a small workshop: a plasma table with its gantry and water tray in the middle of the room, a cabinet and workbenches along the walls." width="420">
+  <img src="examples/cnc-plasma-workshop/cam/table-parts.svg" alt="The plasma table's own steel parts on a 1000 × 500 mm sheet: gantry side plates, a Z plate, gussets and six slats, with lead-ins, pierce points and the numbered cut order." width="420">
+  <br><em>From the workshop example: the CAD study of the room, and the cut plan for the table's own parts.</em>
+</p>
+
+## Modules at a glance
+
+| Area | Import | What it does | Page |
+|---|---|---|---|
+| CAM | `@ragbaz/common/cam/plasma` | Cut profiles → kerf-compensated toolpaths, G-code, SVG, summary | [ragbaz.cc/packages/common/cam/plasma](https://ragbaz.cc/packages/common/cam/plasma) |
+| CAM | `@ragbaz/common/cam/nest` | Nest parts on sheets, also inside other parts' holes | [ragbaz.cc/packages/common/cam/nest](https://ragbaz.cc/packages/common/cam/nest) |
+| CAM | `@ragbaz/common/cam/chart` | Process settings from your own cut chart, and checks against it | [ragbaz.cc/packages/common/cam/chart](https://ragbaz.cc/packages/common/cam/chart) |
+| CAM | `@ragbaz/common/cam/gcode` | Check and simulate any G-code program on a described machine | [ragbaz.cc/packages/common/cam/gcode](https://ragbaz.cc/packages/common/cam/gcode) |
+| CAM | `@ragbaz/common/cam/job` | Bind a program to its exact bytes, toolpath and machine | [ragbaz.cc/packages/common/cam/job](https://ragbaz.cc/packages/common/cam/job) |
+| CAM | `@ragbaz/common/cam/approval` | The `cam.load` hold and the loader's fail-closed gate | [ragbaz.cc/packages/common/cam/approval](https://ragbaz.cc/packages/common/cam/approval) |
+| CAM | `@ragbaz/common/cam/dxf` | DXF R12 out, DXF in | [ragbaz.cc/packages/common/cam/dxf](https://ragbaz.cc/packages/common/cam/dxf) |
+| Documents | `@ragbaz/common/content/markdoc-ragbaz`, `…/content/visualizations` | Self-contained Markdoc documents with live figures | [ragbaz.cc/packages/common/documents](https://ragbaz.cc/packages/common/documents) |
+| CAD | `@ragbaz/common/content/geometry3d`, `…/content/three-adapter` | 3D CAD scenes in documents; CAD studies (`src/cad-study/`) | [ragbaz.cc/packages/common/cad](https://ragbaz.cc/packages/common/cad) |
+| Identity | `@ragbaz/common/identity`, `…/webauthn`, `…/sessions`, `…/abuse-gate` | Passkeys, sessions, recovery, abuse gate for Workers | [ragbaz.cc/packages/common/identity](https://ragbaz.cc/packages/common/identity) |
+
+The CAM output is a planning aid. Check every program on your own machine,
+torch and material before cutting, and keep fume extraction, eye protection
+and a fire watch: nothing here replaces those. See
+[`docs/CAM-PLASMA.md`](docs/CAM-PLASMA.md).
+
+Contributors: read `AGENTS.md` first, then `PROVENANCE.md` for what was
+extracted from where.
 
 ## Why this exists
 
