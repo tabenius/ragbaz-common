@@ -42,6 +42,7 @@
     "./cam/job": "./src/cam/job.js",
     "./cam/dxf": "./src/cam/dxf.js",
     "./cam/nest": "./src/cam/nest.js",
+    "./cam/approval": "./src/cam/approval.js",
     "./chess/engine": "./src/chess/engine.js",
     "./chess/pgn": "./src/chess/pgn.js",
     "./chess/clock": "./src/chess/clock.js",

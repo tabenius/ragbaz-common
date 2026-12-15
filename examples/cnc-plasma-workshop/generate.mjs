@@ -215,7 +215,11 @@ ${feedRows}
 AI may draft the part profiles, but the planner, the G-code check and the job
 hash are deterministic gates it cannot change. As an opt-in, the job can become
 an Ephor-held action that a named person approves in Dash before the program
-is loaded. That is designed, not yet wired; see \`docs/CAM-PLASMA.md\`.
+is loaded. \`@ragbaz/common/cam/approval\` gives the hold (the program's hash,
+the machine's and the material, as \`cam.load\` arguments) and the loader's
+gate, which refuses any program the approval does not name exactly.
+Raising the hold and the loader itself are product code; see
+\`docs/CAM-PLASMA.md\`.
 These figures are planning assumptions, not a cut chart.
 `;
 

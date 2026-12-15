@@ -6,13 +6,14 @@
 // Writes parts.json (ragbaz.cut-profile/1), toolpath.json (ragbaz.toolpath/1),
 // table-parts.ngc (LinuxCNC), table-parts.svg, table-parts.dxf (R12, for a
 // job shop or CAD), job.json (ragbaz.cam-job/1, the
-// SHA-256-bound program an approval names) and summary.json next to this
-// file. The summary also compares feed rates on the simulated machine: the
+// SHA-256-bound program an approval names), hold.json (the cam.load action
+// an Ephor hold would carry for it) and summary.json next to this file. The summary also compares feed rates on the simulated machine: the
 // faster the feed, the more of the cut slows down in corners.
 import { writeFile } from 'node:fs/promises';
 import { planPlasmaCut, toolpathGcode, toolpathSvg, toolpathSummary } from '../../../src/cam/plasma.js';
 import { checkGcode } from '../../../src/cam/gcode.js';
 import { createCamJob } from '../../../src/cam/job.js';
+import { camHoldRequest } from '../../../src/cam/approval.js';
 import { profileToDxf } from '../../../src/cam/dxf.js';
 import { profile, process, machine } from './parts.mjs';
 
@@ -32,6 +33,7 @@ await Promise.all([
   writeFile(new URL('table-parts.svg', here), `${toolpathSvg(toolpath)}\n`),
   writeFile(new URL('table-parts.dxf', here), profileToDxf(profile)),
   writeFile(new URL('job.json', here), `${JSON.stringify(job, null, 2)}\n`),
+  writeFile(new URL('hold.json', here), `${JSON.stringify(await camHoldRequest(job), null, 2)}\n`),
   writeFile(new URL('summary.json', here), `${JSON.stringify(summary, null, 2)}\n`),
 ]);
 console.log(summary);
