@@ -287,7 +287,7 @@ const PROCESS_LIMITS = {
 /** Check process parameters (all in mm, mm/min and seconds). */
 export function validateProcess(process) {
   if (!isObject(process)) fail('Process parameters are required');
-  onlyKeys(process, [...Object.keys(PROCESS_LIMITS), 'clearHeight'], 'process');
+  onlyKeys(process, [...Object.keys(PROCESS_LIMITS), 'clearHeight', 'routeRapids'], 'process');
   const out = {};
   for (const [k, [lo, hi]] of Object.entries(PROCESS_LIMITS)) {
     const v = process[k];
@@ -302,6 +302,11 @@ export function validateProcess(process) {
     const v = process.clearHeight;
     if (!finite(v) || v < out.safeHeight || v > 100) fail('Process clearHeight must be between the safe height and 100');
     out.clearHeight = v;
+  }
+  // Optional: steer rapids around cut parts instead of only lifting over them.
+  if (process.routeRapids !== undefined) {
+    if (typeof process.routeRapids !== 'boolean') fail('Process routeRapids must be true or false');
+    if (process.routeRapids) out.routeRapids = true;
   }
   return Object.freeze(out);
 }
@@ -326,8 +331,52 @@ function crossesShape(a, b, shape) {
  */
 const CROSSING_PENALTY_MM = 250;
 
-/** `rapidOver` appears in a toolpath only on rapids that pass over cut parts. */
-const overField = (c) => (c.rapidOver?.length ? { rapidOver: Object.freeze([...c.rapidOver]) } : {});
+/** `rapidOver` appears in a toolpath only on rapids that pass over cut parts, `rapidVia` only on routed ones. */
+const overField = (c, pt) => ({
+  ...(c.rapidVia?.length ? { rapidVia: Object.freeze(c.rapidVia.map(pt)) } : {}),
+  ...(c.rapidOver?.length ? { rapidOver: Object.freeze([...c.rapidOver]) } : {}),
+});
+
+const ROUTE_MAX_NODES = 256;
+
+/**
+ * The shortest way from a to b that passes over no cut part, through the
+ * corners of the cut parts' bounds grown by `margin`: the waypoints between
+ * a and b, or null when there is none on the sheet. Dijkstra over a visibility
+ * graph whose edges are tested only when reached; parts are few (at most 64),
+ * so this stays small.
+ */
+function routeAround(a, b, cut, margin, W, H) {
+  const clear = (p, q) => !cut.some((c) => crossesShape(p, q, c));
+  const nodes = [a, b];
+  for (const c of cut) {
+    const [x0, y0, x1, y1] = c.bounds;
+    for (const p of [[x0 - margin, y0 - margin], [x1 + margin, y0 - margin], [x1 + margin, y1 + margin], [x0 - margin, y1 + margin]]) {
+      if (p[0] < 0 || p[1] < 0 || p[0] > W || p[1] > H) continue;
+      if (cut.some((s) => inside(p, s.outer))) continue;
+      nodes.push(p);
+      if (nodes.length >= ROUTE_MAX_NODES) break;
+    }
+    if (nodes.length >= ROUTE_MAX_NODES) break;
+  }
+  const n = nodes.length, best = new Array(n).fill(Infinity), prev = new Array(n).fill(-1), done = new Array(n).fill(false);
+  best[0] = 0;
+  for (;;) {
+    let u = -1;
+    for (let i = 0; i < n; i++) if (!done[i] && best[i] < Infinity && (u < 0 || best[i] < best[u])) u = i;
+    if (u < 0) return null;
+    if (u === 1) break;
+    done[u] = true;
+    for (let v = 1; v < n; v++) {
+      if (done[v]) continue;
+      const d = best[u] + dist(nodes[u], nodes[v]);
+      if (d < best[v] - EPS && clear(nodes[u], nodes[v])) { best[v] = d; prev[v] = u; }
+    }
+  }
+  const via = [];
+  for (let v = prev[1]; v > 0; v = prev[v]) via.unshift(nodes[v]);
+  return via;
+}
 
 /** Start a closed loop at index k. */
 const rotate = (pts, k) => pts.slice(k).concat(pts.slice(0, k));
@@ -423,6 +472,15 @@ export function planPlasmaCut(input, processInput) {
   // rapid that still passes over a cut part is marked and lifted.
   const cut = [];
   const over = (a, b) => cut.filter((c) => crossesShape(a, b, c)).map((c) => c.id);
+  // With routeRapids, a rapid over cut parts goes around them instead, a lead-in
+  // plus a kerf clear of their bounds; where no way round exists it is lifted.
+  const [sheetW, sheetH] = [profile.sheet.widthMm, profile.sheet.heightMm];
+  const rapid = (a, b) => {
+    const ids = over(a, b);
+    if (!ids.length || !process.routeRapids) return { rapidOver: ids };
+    const via = routeAround(a, b, cut, process.leadIn + process.kerf, sheetW, sheetH);
+    return via ? { rapidVia: via, rapidOver: [] } : { rapidOver: ids };
+  };
   const remaining = [...profile.parts];
   const ordered = [];
   // Nearest part (by its bounds' lower-left corner), ties by id: deterministic.
@@ -448,20 +506,22 @@ export function planPlasmaCut(input, processInput) {
     while (holes.length) {
       holes.sort((a, b) => dist(at, a.leadFrom) - dist(at, b.leadFrom));
       const h = holes.shift();
-      contours.push({ ...h, rapidOver: over(at, h.leadFrom) });
+      contours.push({ ...h, ...rapid(at, h.leadFrom) });
       at = h.start;
     }
     // The part that goes next is chosen now, from here, so the outer cut can
     // end facing it; after the last part the torch goes home.
     const next = nearest();
     const outer = planContour(part.outer, 'outer', process, profile.sheet, `${part.id} outer`, next ? [next.bounds[0], next.bounds[1]] : [0, 0]);
-    contours.push({ ...outer, rapidOver: over(at, outer.leadFrom) });
+    contours.push({ ...outer, ...rapid(at, outer.leadFrom) });
     at = outer.start;
     cut.push({ id: part.id, bounds: part.bounds, outer: contourPolygon(part.outer) });
     ordered.push({ part: part.id, contours });
     part = next;
   }
   const crossings = ordered.flatMap((p) => p.contours).filter((c) => c.rapidOver.length);
+  const routed = ordered.flatMap((p) => p.contours).filter((c) => c.rapidVia?.length).length;
+  if (routed) warnings.push(`${routed} rapid${routed === 1 ? ' goes' : 's go'} around cut parts (routeRapids) instead of over them`);
   if (crossings.length) {
     const ids = [...new Set(crossings.flatMap((c) => c.rapidOver))].sort();
     warnings.push(`${crossings.length} rapid${crossings.length === 1 ? '' : 's'} pass${crossings.length === 1 ? 'es' : ''} over cut parts (${ids.join(', ')}); a tipped part can catch the torch. The G-code rises to ${process.clearHeight ?? process.safeHeight} mm (clearHeight) for ${crossings.length === 1 ? 'it' : 'them'}`);
@@ -496,8 +556,8 @@ export function planPlasmaCut(input, processInput) {
     parts: Object.freeze(ordered.map(({ part, contours }) => Object.freeze({
       id: part,
       contours: Object.freeze(contours.map((c) => Object.freeze(c.kind === 'circle'
-        ? { role: c.role, kind: 'circle', direction: c.direction, leadFrom: freezePt(c.leadFrom), start: freezePt(c.start), center: freezePt(c.center), radius: round(c.radius), ...overField(c) }
-        : { role: c.role, kind: 'polygon', direction: c.direction, leadFrom: freezePt(c.leadFrom), start: freezePt(c.start), path: Object.freeze(c.path.map(freezePt)), ...overField(c) }))),
+        ? { role: c.role, kind: 'circle', direction: c.direction, leadFrom: freezePt(c.leadFrom), start: freezePt(c.start), center: freezePt(c.center), radius: round(c.radius), ...overField(c, freezePt) }
+        : { role: c.role, kind: 'polygon', direction: c.direction, leadFrom: freezePt(c.leadFrom), start: freezePt(c.start), path: Object.freeze(c.path.map(freezePt)), ...overField(c, freezePt) }))),
     }))),
     warnings: Object.freeze(warnings),
   });
@@ -513,11 +573,14 @@ function contourLength(c) {
   return l;
 }
 
+const routedCount = (tp) => tp.parts.reduce((n, p) => n + p.contours.filter((c) => c.rapidVia?.length).length, 0);
+
 /** Lengths, pierce count and a time estimate for a planned toolpath. */
 export function toolpathSummary(tp) {
   if (tp?.version !== TOOLPATH_VERSION) fail('Expected a ragbaz.toolpath/1 document');
   let cut = 0, rapid = 0, pierces = 0, over = 0, at = [0, 0];
   for (const part of tp.parts) for (const c of part.contours) {
+    for (const p of c.rapidVia ?? []) { rapid += dist(at, p); at = p; }
     rapid += dist(at, c.leadFrom);
     if (c.rapidOver?.length) over++;
     cut += contourLength(c);
@@ -528,7 +591,7 @@ export function toolpathSummary(tp) {
   const { feedRate, rapidRate, pierceDelay } = tp.process;
   const seconds = (cut / feedRate) * 60 + (rapid / rapidRate) * 60 + pierces * (pierceDelay + 1);
   const r1 = (v) => Math.round(v * 10) / 10;
-  return { parts: tp.parts.length, pierces, cutLengthMm: r1(cut), rapidLengthMm: r1(rapid), rapidsOverCut: over, estimatedSeconds: Math.round(seconds), warnings: [...tp.warnings] };
+  return { parts: tp.parts.length, pierces, cutLengthMm: r1(cut), rapidLengthMm: r1(rapid), rapidsOverCut: over, ...(routedCount(tp) ? { rapidsRouted: routedCount(tp) } : {}), estimatedSeconds: Math.round(seconds), warnings: [...tp.warnings] };
 }
 
 // ── arc fitting ────────────────────────────────────────────────────────
@@ -640,6 +703,7 @@ export function toolpathGcode(tp, { dialect = 'linuxcnc', arcTolerance = 0.02 } 
         lines.push(comment(`rapid over cut ${c.rapidOver.join(' ')}: clear height`));
         if ((p.clearHeight ?? p.safeHeight) > p.safeHeight) lines.push(`G0 Z${f(p.clearHeight)}`);
       }
+      if (c.rapidVia?.length) lines.push(comment('rapid around cut parts'), ...c.rapidVia.map((v) => `G0 ${xy(v)}`));
       lines.push(`G0 ${xy(c.leadFrom)}`, `G0 Z${f(p.pierceHeight)}`, d.on);
       if (p.pierceDelay > 0) lines.push(d.dwell(f(p.pierceDelay)));
       lines.push(`G1 Z${f(p.cutHeight)} F${f(Math.min(p.feedRate, 1000))}`, `G1 ${xy(c.start)} F${f(p.feedRate)}`);
@@ -675,7 +739,8 @@ export function toolpathSvg(tp) {
   let at = [0, 0], order = 0;
   for (const part of tp.parts) for (const c of part.contours) {
     order++;
-    parts.push(`<line class="rapid${c.rapidOver?.length ? ' over' : ''}" x1="${n(at[0])}" y1="${n(Y(at[1]))}" x2="${n(c.leadFrom[0])}" y2="${n(Y(c.leadFrom[1]))}"/>`);
+    if (c.rapidVia?.length) parts.push(`<polyline class="rapid routed" points="${[at, ...c.rapidVia, c.leadFrom].map(([x, y]) => `${n(x)},${n(Y(y))}`).join(' ')}"/>`);
+    else parts.push(`<line class="rapid${c.rapidOver?.length ? ' over' : ''}" x1="${n(at[0])}" y1="${n(Y(at[1]))}" x2="${n(c.leadFrom[0])}" y2="${n(Y(c.leadFrom[1]))}"/>`);
     parts.push(`<line class="lead" x1="${n(c.leadFrom[0])}" y1="${n(Y(c.leadFrom[1]))}" x2="${n(c.start[0])}" y2="${n(Y(c.start[1]))}"/>`);
     if (c.kind === 'circle') parts.push(`<circle class="cut ${c.role}" cx="${n(c.center[0])}" cy="${n(Y(c.center[1]))}" r="${n(c.radius)}"/>`);
     else parts.push(`<polygon class="cut ${c.role}" points="${c.path.map(([x, y]) => `${n(x)},${n(Y(y))}`).join(' ')}"/>`);
@@ -686,7 +751,7 @@ export function toolpathSvg(tp) {
   const label = `${tp.title}: ${tp.parts.length} parts, ${order} pierces, on ${n(W)} × ${n(H)} mm ${tp.material.name}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(label)}" viewBox="${n(-m)} ${n(-m)} ${n(W + 2 * m)} ${n(H + 2 * m)}">`
     + `<style>.sheet{fill:#e9ecee;stroke:#6b7780;stroke-width:${n(stroke)}}.cut{fill:none;stroke-width:${n(stroke * 1.5)}}.outer{stroke:#1f4e79}.hole{stroke:#c0392b}`
-    + `.lead{stroke:#2e8b57;stroke-width:${n(stroke * 1.5)}}.rapid{stroke:#8a939a;stroke-width:${n(stroke)};stroke-dasharray:${n(stroke * 6)} ${n(stroke * 4)}}.rapid.over{stroke:#d35400}`
+    + `.lead{stroke:#2e8b57;stroke-width:${n(stroke * 1.5)}}.rapid{fill:none;stroke:#8a939a;stroke-width:${n(stroke)};stroke-dasharray:${n(stroke * 6)} ${n(stroke * 4)}}.rapid.over{stroke:#d35400}`
     + `.pierce{fill:#f39c12}text{font:${n(stroke * 9)}px sans-serif;fill:#333}</style>`
     + `<title>${esc(label)}</title><rect class="sheet" x="0" y="0" width="${n(W)}" height="${n(H)}"/>${parts.join('')}</svg>`;
 }

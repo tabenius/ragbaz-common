@@ -42,12 +42,15 @@ const fixture = '# Portable fixture\n\nExact **åäö** words.\n\n| A | B |\n|--
 // Re-frozen for the crossing penalty in the cut order (cam/plasma.js): against
 // 789aa95 the non-script bytes are identical in all five themes and the
 // runtime grew by 24 bytes.
+// Re-frozen for opt-in rapid routing (routeRapids in cam/plasma.js, routed
+// rapids in the cut-plan figure): against 4e477e5 the non-script bytes are
+// identical in all five themes and the runtime grew by 1 652 bytes.
 const expected = {
-  'markdoc-ragbaz-sci-tufte': 'a9f2870d270eb2e8d43c1244b05707e67496095253d61ca942926dc947c20642',
-  heartfulness: 'a7415d629a4d617ece1ee30878bdca479c16e2cf65ee4c8a10b88883ffaf5a9b',
-  'aether-prima-materia': '77d583fdcf4bab942a5359c425d8b45048d32bed7ed51283d49fbf61f7514679',
-  'aether-sun-and-moon': '136d87178e24c7002d2ddb79c179387a3fcb1c4363c03c9305f48a3732ff2d76',
-  'aether-blackening': '49795b6020aa09628713fcad7e0840b604313004d03c079c86c965e847f1e16a',
+  'markdoc-ragbaz-sci-tufte': 'c6338d9165ac3e560758f1a584356868de261ea55af67c3197c17dbb0f684852',
+  heartfulness: 'b0f168f623791ddcac0b79287e7c9add312093d9e5c65fa2e96c20ab11856189',
+  'aether-prima-materia': '167e2034be05ef4d5c8993ebd804def79a986664243030c0befce2f8e2817c3b',
+  'aether-sun-and-moon': '65c5aed7f1d095d6aa4898cb225866ca5c391764f1219ff3d337888127adaa8e',
+  'aether-blackening': 'fd6dd8682e5630d7720d8beb13eb03bfc6f0e341ac26d08d35b0187d7d29230a',
 };
 const base = JSON.parse(await readFile(new URL('../demo/markdoc-ragbaz/registry.json', import.meta.url), 'utf8'));
 

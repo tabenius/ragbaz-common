@@ -51,7 +51,9 @@ read.
 `pierceHeight`, `cutHeight`, `safeHeight`, `leadIn` and `rapidRate` are
 required, each within a fixed range. The cut height may not exceed the pierce
 height, which may not exceed the safe height. The optional `clearHeight` (from
-the safe height up to 100 mm) is the height for rapids over cut parts.
+the safe height up to 100 mm) is the height for rapids over cut parts. The
+optional `routeRapids` (true or false) steers those rapids around the cut
+parts where it can.
 
 ## Planning rules
 
@@ -83,6 +85,14 @@ the safe height up to 100 mm) is the height for rapids over cut parts.
     (`rapidsOverCut`), and a warning lists the parts.
   - Rapids out of a hole start over its slug, which has dropped or tipped
     already, so slugs are not counted.
+  - With `routeRapids: true` in the process, such a rapid goes around the cut
+    parts instead. It takes the shortest way through the corners of their
+    bounds, grown by a lead-in plus a kerf and kept on the sheet.
+    - The waypoints are stored in `rapidVia`. The G-code moves through them,
+      the SVG draws the route, and the summary counts it in `rapidsRouted`.
+    - Where no way round exists on the sheet, the rapid is lifted as before.
+    - The cut order does not change. On the workshop sheet the one crossing
+      becomes a 46 mm detour under the gussets.
   - On the workshop sheet this takes the crossings from 5 to 1, and the rapids
     from 3 558 to 3 438 mm. The one left runs from the last gusset back past
     the middle one.
@@ -338,7 +348,7 @@ names match case-insensitively, with runs of spaces treated as one.
 
 True-shape nesting, arc-aware kerf offsetting (arcs are offset as short
 lines and refitted in the G-code), common-line cutting, torch height
-control, routing rapids around cut parts (they are lifted instead), bevel cutting, and
+control, bevel cutting, and
 built-in cut charts (bring your own; see above). The output is a planning aid. A person checks the G-code against
 their own machine, torch and material before cutting. Plasma cutting needs
 fume extraction, eye protection and a fire watch, and nothing here replaces those.
