@@ -61,3 +61,63 @@ test('a sheet holds at most 64 parts, however small, and the rest go on the next
   for (const s of r.sheets) assert.ok(validateCutProfile(s));
   assert.deepEqual(r.unplaced, []);
 });
+
+// A frame: a 400 × 300 plate with a 300 × 200 window, and a round ring.
+const frame = { id: 'frame', contours: [{ points: [[0, 0], [400, 0], [400, 300], [0, 300]] }, { points: [[50, 50], [350, 50], [350, 250], [50, 250]] }] };
+const ring = { id: 'ring', contours: [{ circle: [150, 150, 150] }, { circle: [150, 150, 120] }] };
+const tab = (id, w, h) => ({ id, contours: [{ points: [[0, 0], [w, 0], [w, h], [0, h]] }, { circle: [w / 2, h / 2, 5] }] });
+const sheet = { width: 1200, height: 800 };
+
+test('small parts go into larger parts\' holes and are cut before them', () => {
+  const parts = [frame, ring, tab('a', 120, 80), tab('b', 120, 80), tab('c', 60, 40), tab('d', 140, 60)];
+  const r = nestParts({ ...request, sheet, parts }, { gap: 12 });
+  assert.equal(r.sheets.length, 1);
+  assert.deepEqual(r.unplaced, []);
+  assert.ok(r.inHoles.length >= 3, JSON.stringify(r.inHoles));
+  const v = validateCutProfile(r.sheets[0]);
+  for (const { id, host } of r.inHoles) assert.equal(v.parts.find((p) => p.id === id).within, host);
+  const tp = planPlasmaCut(r.sheets[0], process);
+  const order = tp.parts.map((p) => p.id);
+  for (const { id, host } of r.inHoles) assert.ok(order.indexOf(id) < order.indexOf(host), `${id} before ${host}`);
+  assert.deepEqual(nestParts({ ...request, sheet, parts }, { gap: 12 }), r, 'deterministic');
+  // Islands sit inside their host's box, so utilization does not count them twice.
+  const off = nestParts({ ...request, sheet, parts }, { gap: 12, fillHoles: false });
+  assert.deepEqual(off.inHoles, []);
+  assert.ok(r.utilization[0] <= off.utilization[0]);
+});
+
+test('a part goes in a hole only with the gap all round, turned if it fits only so', () => {
+  // The window is 300 × 200: a 90 × 260 part fits only turned; 290 wide never fits with a 12 mm gap.
+  const r = nestParts({ ...request, sheet, parts: [frame, tab('long', 90, 260), tab('wide', 290, 60)] }, { gap: 12 });
+  assert.deepEqual(r.inHoles, [{ id: 'long', host: 'frame' }]);
+  assert.ok(r.turned.includes('long'));
+  const v = validateCutProfile(r.sheets[0]);
+  const [x0, y0, x1, y1] = v.parts.find((p) => p.id === 'long').bounds;
+  const f = r.sheets[0].parts.find((p) => p.id === 'frame').at;
+  assert.ok(x0 >= f[0] + 50 + 12 && y0 >= f[1] + 50 + 12 && x1 <= f[0] + 350 - 12 && y1 <= f[1] + 250 - 12);
+  assert.ok(planPlasmaCut(r.sheets[0], process));
+});
+
+test('nothing goes into the holes of the workshop parts, and fillHoles: false changes nothing there', () => {
+  const on = nestParts(request, { gap: 12 }), off = nestParts(request, { gap: 12, fillHoles: false });
+  assert.deepEqual(on.inHoles, []);
+  assert.deepEqual(on, off);
+});
+
+test('islands count toward the 64-part sheet cap', () => {
+  const r = nestParts({ ...request, sheet, parts: [frame, { ...tab('t', 20, 20), quantity: 80 }] }, { gap: 6 });
+  for (const s of r.sheets) assert.ok(s.parts.length <= 64);
+  assert.equal(r.sheets.flatMap((s) => s.parts).length, 81);
+  assert.ok(r.inHoles.length > 0);
+  for (const s of r.sheets) validateCutProfile(s);
+});
+
+test('a part goes into a round hole only with all its corners clear of the edge', () => {
+  // The ring's hole has radius 120: a 140 × 140 box with 12 mm all round (164 wide, 232 diagonal)
+  // fits only near the middle; 150 × 150 (246 diagonal) does not fit at all.
+  const r = nestParts({ ...request, sheet, parts: [ring, tab('in', 140, 140), tab('out', 150, 150)] }, { gap: 12 });
+  assert.deepEqual(r.inHoles, [{ id: 'in', host: 'ring' }]);
+  const v = validateCutProfile(r.sheets[0]);
+  assert.equal(v.parts.find((p) => p.id === 'in').within, 'ring');
+  assert.ok(planPlasmaCut(r.sheets[0], process));
+});

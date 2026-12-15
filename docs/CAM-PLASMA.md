@@ -274,12 +274,20 @@ const { sheets, turned, unplaced, utilization } = nestParts({
   sheet is listed in `unplaced`, not dropped silently.
 - `utilization` is each sheet's share covered by part bounding boxes, a lower
   bound on how well the sheet is used.
+- Smaller parts still waiting go into placed parts' holes (`fillHoles: false`
+  turns this off), largest first, at the lowest, leftmost spot where their box
+  keeps `gap` clear of the hole's edge and of the parts already there, as
+  drawn or turned. `inHoles` lists them with their host. The planner cuts them
+  before the part around them, so they don't drop with its slug. Parts inside
+  holes count toward the 64, but not again toward `utilization`.
 - Choose `gap` larger than the lead-in plus the kerf. The planner refuses a
   lead-in that would reach a neighbour, so a gap too small fails at planning,
   never at the torch.
 
 It is deterministic: the same request gives the same sheets. It is not a
-true-shape nester, since parts do not interlock or fill each other's holes.
+true-shape nester: parts do not interlock, a part in a hole is placed by its
+bounding box, and nothing goes into the holes of a part that is itself in a
+hole.
 
 ## Not covered
 
