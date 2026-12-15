@@ -101,7 +101,8 @@
     "markdoc-ragbaz": "node scripts/build-markdoc-ragbaz.mjs",
     "markdoc-ragbaz-sci-tufte": "node scripts/build-markdoc-ragbaz-sci-tufte.mjs",
     "preservation:build": "node scripts/build-preservation.mjs",
-    "readme:figures": "node scripts/readme-figures.mjs"
+    "readme:figures": "node scripts/readme-figures.mjs",
+    "site": "node scripts/build-site.mjs"
   },
   "dependencies": {
     "@markdoc/markdoc": "0.5.10",
