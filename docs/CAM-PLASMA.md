@@ -304,13 +304,46 @@ trusted:
 4. **Check.** `checkGcode` simulates the program on the machine, and
    `createCamJob` binds the exact bytes by SHA-256. Hand-written or
    AI-written G-code goes through the same check.
-5. **Approve (opt-in, flagship; designed, not yet wired).** With Ephor
-   oversight enabled, sending a program to a machine becomes a *held action*.
-   The hold carries the `ragbaz.cam-job/1` record (the program hash, the
-   summaries and the warnings), and a named reviewer decides it in Dash
-   (`oversight.decide`). The decision goes through the instance's own
-   gateway; Dash never talks to the machine or to Ephor directly. The
-   machine-side loader runs `verifyCamJob` before it starts the program.
-   Without the opt-in, a person loads the `.ngc` file by hand as usual.
+5. **Approve (opt-in, flagship).** With Ephor oversight enabled, sending a
+   program to a machine becomes a *held action*. A named reviewer decides it
+   in Dash (`oversight.decide`). The decision goes through the instance's own
+   gateway; Dash never talks to the machine or to Ephor directly. Without the
+   opt-in, a person loads the `.ngc` file by hand as usual.
+
+### The hold and the loader's gate
+
+`src/cam/approval.js` (`@ragbaz/common/cam/approval`) is the part of this
+that is the same everywhere: what is held, and what the loader checks.
+
+- `camHoldRequest(job)` returns the held action for a `ragbaz.cam-job/1`:
+  - `action: 'cam.load'` and `riskLevel: 'high'`;
+  - `arguments`, plain strings in a fixed order: the program's SHA-256, the
+    toolpath's, the machine's (of its canonical JSON), the dialect, the
+    material, the part and pierce counts and the number of warnings;
+  - `summary`, one line for the reviewer.
+
+  These fit an Ephor audit entry's `action` and `arguments`. The workshop
+  example writes its hold to `cam/hold.json`. A job whose program failed the
+  machine check gets no hold.
+- `camLoadGate({job, gcode, approval, verifyApproval, isConsumed, now})` runs
+  on the machine side before the program starts. It never throws, and
+  returns `{ok, reasons}`. It refuses unless all of these hold:
+  - `verifyCamJob` passes: the exact bytes, still passing the machine check;
+  - the approval's `decision` is `approved` (not `denied` or `timeout`) for
+    `cam.load`, with exactly the arguments `camHoldRequest(job)` gives;
+  - it has a request id, a reviewer and a reason;
+  - it was decided before its deadline, is not dated more than 5 minutes
+    ahead, and is used before its deadline and within 24 hours of the
+    decision (the same limit as Dash's queued commands);
+  - `isConsumed(requestId)` says it has not been used;
+  - `verifyApproval(approval)` returns `true`.
+- **Fails closed.** Without `verifyApproval` or `isConsumed` the gate refuses,
+  and an error in either counts as a refusal. `verifyApproval` belongs to the
+  loader. It checks that the approval came from its own instance, for example
+  a signature or the Ephor chain entry. It runs last, and only on an approval
+  the gate would otherwise accept. After starting the program, the loader
+  marks the request id used, so one approval loads one program once.
+- **Not here:** raising the hold (the instance does that) and the machine-side
+  loader itself. Both are product code, and both call these two functions.
 
 Nothing in these modules calls a model, a network or a machine.

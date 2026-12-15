@@ -1,0 +1,16 @@
+{
+  "action": "cam.load",
+  "arguments": [
+    "job=ragbaz.cam-job/1",
+    "gcode.sha256=60f775f05e49b9cc74fca5e4c90cb414204543cc6262f9549ab3f0495c4aeda0",
+    "toolpath.sha256=2c520fdc58525b279edcde1daab2707fc27961f9c056ebaccdc183a7dbc1ae88",
+    "machine.sha256=6891f96acfbb55aef291ea1fd6c8d1e7bd445e43c4617ab73d6a438c09403ad4",
+    "dialect=linuxcnc",
+    "material=S235 steel 6 mm",
+    "parts=12",
+    "pierces=32",
+    "warnings=1"
+  ],
+  "riskLevel": "high",
+  "summary": "Load \"Plasma table parts, sheet 1\" on the 1250 x 1250 mm table: 12 parts, 32 pierces, 11.9 m of cut, about 9 min. Program 60f775f05e49...; 1 warning to read."
+}

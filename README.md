@@ -56,7 +56,10 @@ lead-ins and nearest-first ordering, with deterministic LinuxCNC/Grbl G-code,
 an SVG preview and a time estimate. `src/cam/gcode.js` checks and simulates
 any G-code program on a described machine, and `src/cam/job.js` binds an
 approved program to its exact bytes by SHA-256. `src/cam/dxf.js` writes DXF R12
-for job shops and reads DXF drawings back into cut profiles. It is a planning aid, not a cut chart; see
+for job shops and reads DXF drawings back into cut profiles, and `src/cam/nest.js`
+nests parts onto sheets. `src/cam/approval.js` is the Ephor opt-in: the
+`cam.load` hold for a job, and the loader's fail-closed gate before a program
+starts. It is a planning aid, not a cut chart; see
 [`docs/CAM-PLASMA.md`](docs/CAM-PLASMA.md) and the workshop example in
 `examples/cnc-plasma-workshop/cam/`.
 
