@@ -15,6 +15,8 @@
 // are interpolated linearly by thickness. Outside the chart's thicknesses
 // nothing is guessed: the request is refused. Every result is checked with
 // validateProcess.
+//
+// Guide and examples: https://ragbaz.cc/packages/common/cam/chart
 
 import { validateProcess, CamError } from './plasma.js';
 

@@ -9,6 +9,8 @@
 // the hash and reruns the check with `verifyCamJob`, so an approval cannot be
 // carried over to different bytes, a different machine, or a program that
 // would now fail the check. The job carries no credentials and no secrets.
+//
+// Guide and examples: https://ragbaz.cc/packages/common/cam/job
 
 import { toolpathGcode, toolpathSummary, TOOLPATH_VERSION } from './plasma.js';
 import { checkGcode, validateMachine } from './gcode.js';

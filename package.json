@@ -100,7 +100,8 @@
     "prefix-migration": "node scripts/prefix-migration.mjs",
     "markdoc-ragbaz": "node scripts/build-markdoc-ragbaz.mjs",
     "markdoc-ragbaz-sci-tufte": "node scripts/build-markdoc-ragbaz-sci-tufte.mjs",
-    "preservation:build": "node scripts/build-preservation.mjs"
+    "preservation:build": "node scripts/build-preservation.mjs",
+    "readme:figures": "node scripts/readme-figures.mjs"
   },
   "dependencies": {
     "@markdoc/markdoc": "0.5.10",
