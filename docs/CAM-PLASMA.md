@@ -67,8 +67,10 @@ the safe height up to 100 mm) is the height for rapids over cut parts.
   The cut starts at the middle of the longest edge, away from corners. The
   lead-in shrinks for small holes and is refused below 0.5 mm.
 - **Order.** Parts are cut nearest-first from the origin (ties by id), and so
-  are the holes within a part. The next part is chosen before the current
-  one's outer contour is planned.
+  are the holes within a part. A part's distance is to its lower-left corner,
+  plus 250 mm for each cut part the straight rapid there would pass over, so
+  the planner travels up to 250 mm further to keep a rapid clear. The next
+  part is chosen before the current one's outer contour is planned.
 - **Tip-ups.** A part cut free can tilt up and catch the torch, so rapids avoid
   passing over cut parts:
   - An outer contour starts, and so ends, on the longest edge that faces the
@@ -81,8 +83,12 @@ the safe height up to 100 mm) is the height for rapids over cut parts.
     (`rapidsOverCut`), and a warning lists the parts.
   - Rapids out of a hole start over its slug, which has dropped or tipped
     already, so slugs are not counted.
-  - On the workshop sheet this takes the crossings from 5 to 2 (the returns
-    from the top of a column of slats), for 10% more rapid travel.
+  - On the workshop sheet this takes the crossings from 5 to 1, and the rapids
+    from 3 558 to 3 438 mm. The one left runs from the last gusset back past
+    the middle one.
+  - A one-step lookahead was tried and made every sample sheet worse. It
+    judges a part by its corner, but the cut now ends on the edge facing the
+    next part, so the estimate is wrong.
 - **Envelope.** Every compensated point and pierce point must stay on the sheet.
 - **Neighbours.** A lead-in may not pierce another part's material, nor come
   within the kerf of its outline. Leave more gap between parts than the
@@ -264,8 +270,8 @@ const { sheets, turned, unplaced, utilization } = nestParts({
 - A part turns 90° when it then lies flatter or only fits turned
   (`rotate: false` keeps every part as drawn). `turned` lists them.
 - Parts are placed first-fit-decreasing on shelves, by bounding box, at most
-  50 sheets. A part that fits no sheet is listed in `unplaced`, not dropped
-  silently.
+  64 parts a sheet (the profile limit) and 50 sheets. A part that fits no
+  sheet is listed in `unplaced`, not dropped silently.
 - `utilization` is each sheet's share covered by part bounding boxes, a lower
   bound on how well the sheet is used.
 - Choose `gap` larger than the lead-in plus the kerf. The planner refuses a

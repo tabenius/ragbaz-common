@@ -27,6 +27,8 @@ export const TOOLPATH_VERSION = 'ragbaz.toolpath/1';
 
 const UNITS = { mm: 1, in: 25.4 };
 const MAX_PARTS = 64;
+/** The most parts one ragbaz.cut-profile/1 may hold (one sheet, for nesting). */
+export const PROFILE_MAX_PARTS = MAX_PARTS;
 const MAX_CONTOURS = 64;          // per part
 const MAX_POINTS = 2048;          // per polygon contour
 const MAX_TOTAL_POINTS = 65536;
@@ -317,6 +319,13 @@ function crossesShape(a, b, shape) {
   return false;
 }
 
+/**
+ * Travel (mm) the planner accepts to avoid a rapid over one cut part when it
+ * picks the next part. On the sample sheets any value from 100 to 5000 gives
+ * the same plans; 250 is the middle of that range.
+ */
+const CROSSING_PENALTY_MM = 250;
+
 /** `rapidOver` appears in a toolpath only on rapids that pass over cut parts. */
 const overField = (c) => (c.rapidOver?.length ? { rapidOver: Object.freeze([...c.rapidOver]) } : {});
 
@@ -421,7 +430,12 @@ export function planPlasmaCut(input, processInput) {
   // the island would drop with the hole's slug.
   const nearest = () => {
     const ready = remaining.filter((p) => !remaining.some((q) => q.within === p.id));
-    ready.sort((a, b) => dist(at, [a.bounds[0], a.bounds[1]]) - dist(at, [b.bounds[0], b.bounds[1]]) || (a.id < b.id ? -1 : 1));
+    // Distance to the part's lower-left corner, plus a penalty for each cut
+    // part the straight rapid there would pass over: a clear part is worth
+    // up to CROSSING_PENALTY_MM more travel.
+    const corner = (p) => [p.bounds[0], p.bounds[1]];
+    const cost = (p) => dist(at, corner(p)) + CROSSING_PENALTY_MM * over(at, corner(p)).length;
+    ready.sort((a, b) => cost(a) - cost(b) || (a.id < b.id ? -1 : 1));
     return ready[0];
   };
   let part = nearest();

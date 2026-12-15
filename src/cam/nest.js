@@ -11,7 +11,7 @@
 // other parts' holes), so it wastes some material a person or a true-shape
 // nester would use. Every sheet it returns is a valid cut profile in mm.
 
-import { validateCutProfile, PROFILE_VERSION } from './plasma.js';
+import { validateCutProfile, PROFILE_MAX_PARTS, PROFILE_VERSION } from './plasma.js';
 
 const MAX_COPIES = 500;
 const MAX_SHEETS = 50;
@@ -61,7 +61,7 @@ export function nestParts(request, { gap = 10, rotate = true } = {}) {
   for (const part of request.parts) {
     const { quantity = 1, at, ...rest } = part ?? {};
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_COPIES) fail(`Part ${part?.id}: quantity is 1 to ${MAX_COPIES}`);
-    if ((total += quantity) > 64 * MAX_SHEETS) fail('Too many parts to nest');
+    if ((total += quantity) > PROFILE_MAX_PARTS * MAX_SHEETS) fail('Too many parts to nest');
     const shape = normalisePart(request, rest);
     for (let k = 1; k <= quantity; k++) copies.push({ ...shape, id: quantity === 1 ? shape.id : `${shape.id}-${k}` });
   }
@@ -80,6 +80,9 @@ export function nestParts(request, { gap = 10, rotate = true } = {}) {
   for (const p of queue) {
     let placed = false;
     for (const sheet of sheets) {
+      // A cut profile holds at most PROFILE_MAX_PARTS parts; a full sheet
+      // takes no more, however much room it has left.
+      if (sheet.parts.length >= PROFILE_MAX_PARTS) continue;
       for (const shelf of sheet.shelves) {
         if (p.h <= shelf.h + 1e-9 && shelf.x + p.w <= W - gap + 1e-9) {
           sheet.parts.push({ id: p.id, at: [round(shelf.x), round(shelf.y)], contours: p.contours, turned: p.turned });
