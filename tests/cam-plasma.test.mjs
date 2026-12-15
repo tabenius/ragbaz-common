@@ -213,3 +213,56 @@ test('the order prefers a part the rapid reaches without passing over cut parts'
   assert.deepEqual(planPlasmaCut(ws.profile, ws.process).parts.map((p) => p.id),
     ['gantry-left', 'slat-1', 'slat-3', 'slat-5', 'slat-6', 'slat-4', 'slat-2', 'gusset-2', 'gusset-3', 'gusset-1', 'z-plate', 'gantry-right']);
 });
+
+test('with routeRapids a rapid goes around cut parts instead of over them', async () => {
+  const ws = await import('../examples/cnc-plasma-workshop/cam/parts.mjs');
+  const { checkGcode } = await import('../src/cam/gcode.js');
+  const lifted = planPlasmaCut(ws.profile, ws.process);
+  const tp = planPlasmaCut(ws.profile, { ...ws.process, routeRapids: true });
+  const routed = tp.parts.flatMap((p) => p.contours).filter((c) => c.rapidVia);
+  assert.equal(routed.length, 1);
+  assert.ok(tp.parts.every((p) => p.contours.every((c) => !c.rapidOver)));
+  // The same cuts in the same order; only the one rapid changes.
+  assert.deepEqual(tp.parts.map((p) => p.id), lifted.parts.map((p) => p.id));
+  const [s0, s1] = [toolpathSummary(lifted), toolpathSummary(tp)];
+  assert.equal(s1.rapidsOverCut, 0);
+  assert.equal(s1.rapidsRouted, 1);
+  assert.equal(s1.cutLengthMm, s0.cutLengthMm);
+  assert.ok(s1.rapidLengthMm > s0.rapidLengthMm && s1.rapidLengthMm < s0.rapidLengthMm + 100, `${s0.rapidLengthMm} → ${s1.rapidLengthMm}`);
+  assert.match(tp.warnings.at(-1), /^1 rapid goes around cut parts/);
+  // Every leg of the routed rapid stays off every part cut before it.
+  const g = toolpathGcode(tp);
+  const lines = g.split('\n');
+  const k = lines.findIndex((l) => /rapid around cut parts/.test(l));
+  assert.deepEqual(lines.slice(k + 1, k + 1 + routed[0].rapidVia.length), routed[0].rapidVia.map(([x, y]) => `G0 X${x} Y${y}`));
+  assert.ok(!/rapid over cut/.test(g));
+  assert.equal(checkGcode(g, ws.machine).ok, true);
+  assert.equal((toolpathSvg(tp).match(/class="rapid routed"/g) || []).length, 1);
+  assert.deepEqual(planPlasmaCut(ws.profile, { ...ws.process, routeRapids: true }), tp, 'deterministic');
+});
+
+test('a rapid with no way round on the sheet is lifted as before', () => {
+  // A strip as wide as the sheet is cut first, with one part below it and one
+  // above: whichever comes last, the rapid to it crosses the strip, and there
+  // is no room round the strip's ends.
+  const p = {
+    version: 'ragbaz.cut-profile/1', title: 'Strip', units: 'mm', material: { name: 'S235', thickness: 3 }, sheet: { width: 300, height: 200 },
+    parts: [
+      { id: 'a-strip', at: [1, 20], contours: [{ points: [[0, 0], [298, 0], [298, 20], [0, 20]] }] },
+      { id: 'b-small', at: [250, 2], contours: [{ points: [[0, 0], [40, 0], [40, 12], [0, 12]] }] },
+      { id: 'c-plate', at: [100, 120], contours: [{ points: [[0, 0], [60, 0], [60, 40], [0, 40]] }] },
+    ],
+  };
+  const pr = { ...process, routeRapids: true, leadIn: 1 };
+  const tp = planPlasmaCut(p, pr);
+  const all = tp.parts.flatMap((x) => x.contours);
+  assert.ok(all.some((c) => c.rapidOver?.includes('a-strip')), JSON.stringify(all.map((c) => [c.rapidOver, c.rapidVia])));
+  assert.match(tp.warnings.at(-1), /passes over cut parts \(a-strip\)/);
+  assert.ok(all.every((c) => !c.rapidVia));
+});
+
+test('routeRapids must be a boolean, and false is the same as leaving it out', () => {
+  assert.equal(validateProcess({ ...process, routeRapids: true }).routeRapids, true);
+  assert.deepEqual(validateProcess({ ...process, routeRapids: false }), validateProcess(process));
+  assert.throws(() => validateProcess({ ...process, routeRapids: 'yes' }), /routeRapids/);
+});
