@@ -338,26 +338,130 @@ const overField = (c, pt) => ({
 });
 
 const ROUTE_MAX_NODES = 256;
+/** Corners of one cut part's grown hull at most; a round part gets this many. */
+const ROUTE_PART_NODES = 16;
+
+/** Convex hull of a polygon, counter-clockwise (Andrew's monotone chain). */
+function convexHull(pts) {
+  const p = [...pts].sort((u, v) => u[0] - v[0] || u[1] - v[1]);
+  const turn = (o, u, v) => (u[0] - o[0]) * (v[1] - o[1]) - (u[1] - o[1]) * (v[0] - o[0]);
+  const half = (list) => {
+    const h = [];
+    for (const q of list) {
+      while (h.length >= 2 && turn(h.at(-2), h.at(-1), q) <= EPS) h.pop();
+      h.push(q);
+    }
+    h.pop();
+    return h;
+  };
+  return [...half(p), ...half([...p].reverse())];
+}
 
 /**
- * The shortest way from a to b that passes over no cut part, through the
- * corners of the cut parts' bounds grown by `margin`: the waypoints between
- * a and b, or null when there is none on the sheet. Dijkstra over a visibility
- * graph whose edges are tested only when reached; parts are few (at most 64),
- * so this stays small.
+ * A cut part as the router sees it: its outline (a true circle for a round
+ * part), bounds, and the outward directions of its convex hull's edges. A gap
+ * over 90° between two directions is split, so a sharp corner is bevelled
+ * instead of mitred far out.
  */
-function routeAround(a, b, cut, margin, W, H) {
-  const clear = (p, q) => !cut.some((c) => crossesShape(p, q, c));
+function routeShape(part) {
+  const o = part.outer;
+  const shape = { bounds: part.bounds, outer: contourPolygon(o) };
+  if (o.kind === 'circle') return { ...shape, circle: { center: o.center, r: o.radius }, dirs: null };
+  const hull = convexHull(o.points);
+  const angles = hull.map((p, i) => { const q = hull[(i + 1) % hull.length]; return Math.atan2(-(q[0] - p[0]), q[1] - p[1]); });
+  const dirs = [];
+  for (let i = 0; i < angles.length; i++) {
+    let gap = angles[(i + 1) % angles.length] - angles[i];
+    while (gap <= 0) gap += 2 * Math.PI;
+    const k = Math.ceil(gap / (Math.PI / 2) - 1e-9);
+    for (let j = 0; j < k; j++) dirs.push(angles[i] + (gap * j) / k);
+  }
+  return { ...shape, hull, dirs };
+}
+
+/**
+ * The corners of a cut part's convex hull grown by `margin`: where the
+ * tangents to the hull, moved out by `margin`, meet. Every tangent touches
+ * the hull grown round by `margin`, so the polygon they bound contains it, and
+ * a path outside that polygon keeps `margin` from the part. A hull with more
+ * than `budget` directions (a round part, or a long smooth curve) gets
+ * `budget` evenly spaced ones instead; at 4 that is the part's grown bounds.
+ */
+function grownCorners(shape, margin, budget) {
+  const support = shape.circle
+    ? (ux, uy) => shape.circle.center[0] * ux + shape.circle.center[1] * uy + shape.circle.r
+    : (ux, uy) => Math.max(...shape.hull.map((p) => p[0] * ux + p[1] * uy));
+  const dirs = shape.dirs && shape.dirs.length <= budget ? shape.dirs : Array.from({ length: budget }, (_, i) => (2 * Math.PI * i) / budget);
+  const lines = dirs.map((t) => { const u = [Math.cos(t), Math.sin(t)]; return [u, support(u[0], u[1]) + margin]; });
+  return lines.map(([u, h], i) => {
+    const [v, g] = lines[(i + 1) % lines.length];
+    const det = u[0] * v[1] - u[1] * v[0];
+    return [(h * v[1] - g * u[1]) / det, (u[0] * g - v[0] * h) / det];
+  });
+}
+
+/**
+ * Whether segment p→q comes within `k` of a cut part's outline, crosses it or
+ * ends inside it. Stops at the first edge that is too near.
+ */
+function nearShape(p, q, s, k) {
+  if (s.circle) {
+    const { center: c, r } = s.circle;
+    return dist(p, c) < r || dist(q, c) < r || pointSegment(c, p, q) < r + k;
+  }
+  if (inside(p, s.outer) || inside(q, s.outer)) return true;
+  const poly = s.outer;
+  const [lx, ly, hx, hy] = [Math.min(p[0], q[0]) - k, Math.min(p[1], q[1]) - k, Math.max(p[0], q[0]) + k, Math.max(p[1], q[1]) + k];
+  for (let i = 0; i < poly.length; i++) {
+    const u = poly[i], v = poly[(i + 1) % poly.length];
+    // An edge whose box is more than k from the segment's box is far enough.
+    if (Math.max(u[0], v[0]) < lx || Math.min(u[0], v[0]) > hx || Math.max(u[1], v[1]) < ly || Math.min(u[1], v[1]) > hy) continue;
+    if (segmentsCross(p, q, u, v) || pointSegment(p, u, v) < k || pointSegment(q, u, v) < k || pointSegment(u, p, q) < k || pointSegment(v, p, q) < k) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether a rapid leg p→q keeps at least `kerf` from every cut part's outline.
+ * The first leg starts on the kerf path of the part just cut (`leaving`), half
+ * a kerf from its outline: it must not cross that part, and must be a kerf
+ * clear of it once a kerf away from where it starts.
+ */
+function legClear(p, q, cut, kerf, leaving) {
+  for (const s of cut) {
+    const [x0, y0, x1, y1] = s.bounds;
+    if (Math.max(p[0], q[0]) < x0 - kerf || Math.min(p[0], q[0]) > x1 + kerf || Math.max(p[1], q[1]) < y0 - kerf || Math.min(p[1], q[1]) > y1 + kerf) continue;
+    if (s === leaving) {
+      if (crossesShape(p, q, s)) return false;
+      const l = dist(p, q);
+      if (l <= kerf) continue;
+      if (nearShape([p[0] + ((q[0] - p[0]) * kerf) / l, p[1] + ((q[1] - p[1]) * kerf) / l], q, s, kerf)) return false;
+    } else if (nearShape(p, q, s, kerf)) return false;
+  }
+  return true;
+}
+
+/**
+ * The shortest way from a to b that keeps a kerf from every cut part: the
+ * waypoints between a and b, or null when there is none on the sheet. The
+ * waypoints are the corners of the cut parts' convex hulls grown by `margin`
+ * (Lozano-Pérez and Wesley's visibility graph; with polygonal obstacles its
+ * shortest path is the Euclidean shortest path), plus a point straight out
+ * from the part just cut along its lead-in, so the rapid can leave it square.
+ * Dijkstra, with each leg tested only when reached.
+ */
+function routeAround(a, b, cut, { margin, kerf, W, H, leaving, exit }) {
+  const pointClear = (p) => p[0] >= 0 && p[1] >= 0 && p[0] <= W && p[1] <= H && legClear(p, p, cut, kerf, null);
   const nodes = [a, b];
-  for (const c of cut) {
-    const [x0, y0, x1, y1] = c.bounds;
-    for (const p of [[x0 - margin, y0 - margin], [x1 + margin, y0 - margin], [x1 + margin, y1 + margin], [x0 - margin, y1 + margin]]) {
-      if (p[0] < 0 || p[1] < 0 || p[0] > W || p[1] > H) continue;
-      if (cut.some((s) => inside(p, s.outer))) continue;
-      nodes.push(p);
+  if (exit && pointClear(exit)) nodes.push(exit);
+  const budget = Math.max(4, Math.min(ROUTE_PART_NODES, 4 * Math.floor((ROUTE_MAX_NODES - nodes.length) / (4 * cut.length))));
+  for (const s of cut) {
+    s.corners ??= new Map();
+    if (!s.corners.has(budget)) s.corners.set(budget, grownCorners(s, margin, budget));
+    for (const p of s.corners.get(budget)) {
       if (nodes.length >= ROUTE_MAX_NODES) break;
+      if (pointClear(p)) nodes.push(p);
     }
-    if (nodes.length >= ROUTE_MAX_NODES) break;
   }
   const n = nodes.length, best = new Array(n).fill(Infinity), prev = new Array(n).fill(-1), done = new Array(n).fill(false);
   best[0] = 0;
@@ -370,7 +474,7 @@ function routeAround(a, b, cut, margin, W, H) {
     for (let v = 1; v < n; v++) {
       if (done[v]) continue;
       const d = best[u] + dist(nodes[u], nodes[v]);
-      if (d < best[v] - EPS && clear(nodes[u], nodes[v])) { best[v] = d; prev[v] = u; }
+      if (d < best[v] - EPS && legClear(nodes[u], nodes[v], cut, kerf, u === 0 ? leaving : null)) { best[v] = d; prev[v] = u; }
     }
   }
   const via = [];
@@ -472,13 +576,19 @@ export function planPlasmaCut(input, processInput) {
   // rapid that still passes over a cut part is marked and lifted.
   const cut = [];
   const over = (a, b) => cut.filter((c) => crossesShape(a, b, c)).map((c) => c.id);
-  // With routeRapids, a rapid over cut parts goes around them instead, a lead-in
-  // plus a kerf clear of their bounds; where no way round exists it is lifted.
-  const [sheetW, sheetH] = [profile.sheet.widthMm, profile.sheet.heightMm];
+  // With routeRapids, a rapid that passes over a cut part, or comes within a
+  // kerf of one, goes around instead, on the cut parts' hulls grown by a
+  // lead-in plus a kerf; where no way round exists one over a part is lifted.
+  const route = process.routeRapids ? { margin: process.leadIn + process.kerf, kerf: process.kerf, W: profile.sheet.widthMm, H: profile.sheet.heightMm } : null;
+  let leaving = null, exit = null;
   const rapid = (a, b) => {
     const ids = over(a, b);
-    if (!ids.length || !process.routeRapids) return { rapidOver: ids };
-    const via = routeAround(a, b, cut, process.leadIn + process.kerf, sheetW, sheetH);
+    if (!route) return { rapidOver: ids };
+    const shapes = cut.map((c) => c.route);
+    const from = leaving;
+    leaving = null;
+    if (legClear(a, b, shapes, route.kerf, from)) return { rapidOver: ids };
+    const via = routeAround(a, b, shapes, { ...route, leaving: from, exit });
     return via ? { rapidVia: via, rapidOver: [] } : { rapidOver: ids };
   };
   const remaining = [...profile.parts];
@@ -515,7 +625,13 @@ export function planPlasmaCut(input, processInput) {
     const outer = planContour(part.outer, 'outer', process, profile.sheet, `${part.id} outer`, next ? [next.bounds[0], next.bounds[1]] : [0, 0]);
     contours.push({ ...outer, ...rapid(at, outer.leadFrom) });
     at = outer.start;
-    cut.push({ id: part.id, bounds: part.bounds, outer: contourPolygon(part.outer) });
+    cut.push({ id: part.id, bounds: part.bounds, outer: contourPolygon(part.outer), ...(route ? { route: routeShape(part) } : {}) });
+    if (route) {
+      // The next rapid leaves this part from its cut's start: straight out along the lead-in is clear.
+      const out = [outer.leadFrom[0] - outer.start[0], outer.leadFrom[1] - outer.start[1]], l = Math.hypot(...out);
+      leaving = cut.at(-1).route;
+      exit = [outer.start[0] + (out[0] / l) * route.margin, outer.start[1] + (out[1] / l) * route.margin];
+    }
     ordered.push({ part: part.id, contours });
     part = next;
   }
