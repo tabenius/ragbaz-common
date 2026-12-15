@@ -933,6 +933,8 @@ export function toolpathSvg(tp) {
   const Y = (y) => H - y; // SVG y grows downwards
   const stroke = Math.max(W, H) / 600;
   const parts = [];
+  const font = stroke * 9;
+  const labels = [];
   let at = [0, 0], order = 0;
   for (const part of tp.parts) for (const c of part.contours) {
     order++;
@@ -942,14 +944,20 @@ export function toolpathSvg(tp) {
     if (c.kind === 'circle') parts.push(`<circle class="cut ${c.role}" cx="${n(c.center[0])}" cy="${n(Y(c.center[1]))}" r="${n(c.radius)}"/>`);
     else parts.push(`<polygon class="cut ${c.role}" points="${c.path.map(([x, y]) => `${n(x)},${n(Y(y))}`).join(' ')}"/>`);
     parts.push(`<circle class="pierce" cx="${n(c.leadFrom[0])}" cy="${n(Y(c.leadFrom[1]))}" r="${n(stroke * 2.5)}"/>`);
-    parts.push(`<text x="${n(c.leadFrom[0] + stroke * 4)}" y="${n(Y(c.leadFrom[1]) - stroke * 4)}">${order}</text>`);
+    // The label sits up and right of the pierce; one that would overlap an
+    // earlier label (two lead-ins a few mm apart) moves down a line until clear.
+    const [lx, w] = [c.leadFrom[0] + stroke * 4, String(order).length * font * 0.6];
+    let ly = Y(c.leadFrom[1]) - stroke * 4;
+    for (let k = 0; k < 8 && labels.some(([x, y, lw]) => lx < x + lw && x < lx + w && ly - font < y && y - font < ly); k++) ly += font * 1.1;
+    labels.push([lx, ly, w]);
+    parts.push(`<text x="${n(lx)}" y="${n(ly)}">${order}</text>`);
     at = c.start;
   }
   const label = `${tp.title}: ${tp.parts.length} parts, ${order} pierces, on ${n(W)} × ${n(H)} mm ${tp.material.name}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(label)}" viewBox="${n(-m)} ${n(-m)} ${n(W + 2 * m)} ${n(H + 2 * m)}">`
     + `<style>.sheet{fill:#e9ecee;stroke:#6b7780;stroke-width:${n(stroke)}}.cut{fill:none;stroke-width:${n(stroke * 1.5)}}.outer{stroke:#1f4e79}.hole{stroke:#c0392b}`
     + `.lead{stroke:#2e8b57;stroke-width:${n(stroke * 1.5)}}.rapid{fill:none;stroke:#8a939a;stroke-width:${n(stroke)};stroke-dasharray:${n(stroke * 6)} ${n(stroke * 4)}}.rapid.over{stroke:#d35400}`
-    + `.pierce{fill:#f39c12}text{font:${n(stroke * 9)}px sans-serif;fill:#333}</style>`
+    + `.pierce{fill:#f39c12}text{font:${n(font)}px sans-serif;fill:#333}</style>`
     + `<title>${esc(label)}</title><rect class="sheet" x="0" y="0" width="${n(W)}" height="${n(H)}"/>${parts.join('')}</svg>`;
 }
 

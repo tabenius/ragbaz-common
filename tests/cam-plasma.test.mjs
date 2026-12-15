@@ -365,3 +365,19 @@ test('with routeRapids a reordered plan still cuts each island before its host',
   for (const p of profile.parts) if (p.within) assert.ok(at.get(p.id) < at.get(p.within), `${p.id} before ${p.within}`);
   assert.deepEqual(rapidClearances(tp, sheets[0]).filter((l) => l.gap < pr.kerf - 1e-6), []);
 });
+
+test('SVG pierce-order labels of lead-ins close together do not overlap', () => {
+  // Two holes stacked 13 mm apart on a 1 m sheet, where a label is 15 mm high.
+  const p = {
+    version: 'ragbaz.cut-profile/1', title: 'Close holes', units: 'mm', material: { name: 'S235', thickness: 3 }, sheet: { width: 1000, height: 500 },
+    parts: [{ id: 'plate', at: [50, 50], contours: [{ points: [[0, 0], [100, 0], [100, 80], [0, 80]] }, { circle: [50, 30, 6] }, { circle: [50, 43, 6] }] }],
+  };
+  const svg = toolpathSvg(planPlasmaCut(p, process));
+  const font = (1000 / 600) * 9;
+  const labels = [...svg.matchAll(/<text x="([\d.-]+)" y="([\d.-]+)">(\d+)<\/text>/g)].map((m) => [+m[1], +m[2], m[3].length * font * 0.6]);
+  assert.equal(labels.length, 3);
+  for (let i = 0; i < labels.length; i++) for (let j = 0; j < i; j++) {
+    const [[x1, y1, w1], [x2, y2, w2]] = [labels[i], labels[j]];
+    assert.ok(!(x1 < x2 + w2 && x2 < x1 + w1 && y1 - font < y2 && y2 - font < y1), `labels ${j + 1} and ${i + 1} overlap`);
+  }
+});
