@@ -8,7 +8,7 @@ and request primitives the RAGBAZ Cloudflare Workers share.
 Pages with examples: **[ragbaz.cc/packages/common](https://ragbaz.cc/packages/common)**
 
 <p align="center">
-  <img src="docs/images/nest-in-holes.svg" alt="A 1200 × 450 mm steel sheet with 21 nested parts: small tabs and a gusset cut inside two frames' windows and a ring's hole, every cut numbered in order, with dashed rapids, three of them routed around parts already cut." width="860">
+  <img src="docs/images/nest-in-holes.svg" alt="A 1200 × 450 mm steel sheet with 21 nested parts: small tabs and a gusset cut inside two frames' windows and a ring's hole, every cut numbered in order, with dashed rapids, eight of them routed around parts already cut." width="860">
   <br><em>Parts nested on one sheet, 13 of them inside other parts' holes and cut first, with the rapids routed around parts already cut (<code>cam/nest</code> + <code>cam/plasma</code>; <code>node scripts/readme-figures.mjs</code>).</em>
 </p>
 

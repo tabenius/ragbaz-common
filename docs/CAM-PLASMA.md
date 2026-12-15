@@ -56,7 +56,8 @@ required, each within a fixed range. The cut height may not exceed the pierce
 height, which may not exceed the safe height. The optional `clearHeight` (from
 the safe height up to 100 mm) is the height for rapids over cut parts. The
 optional `routeRapids` (true or false) steers those rapids around the cut
-parts where it can.
+parts where it can, a kerf clear of them, and lets the planner reorder the
+parts to shorten the rapids (see Routing).
 
 ## Planning rules
 
@@ -88,20 +89,112 @@ parts where it can.
     (`rapidsOverCut`), and a warning lists the parts.
   - Rapids out of a hole start over its slug, which has dropped or tipped
     already, so slugs are not counted.
-  - With `routeRapids: true` in the process, such a rapid goes around the cut
-    parts instead. It takes the shortest way through the corners of their
-    bounds, grown by a lead-in plus a kerf and kept on the sheet.
-    - The waypoints are stored in `rapidVia`. The G-code moves through them,
-      the SVG draws the route, and the summary counts it in `rapidsRouted`.
-    - Where no way round exists on the sheet, the rapid is lifted as before.
-    - The cut order does not change. On the workshop sheet the one crossing
-      becomes a 46 mm detour under the gussets.
   - On the workshop sheet this takes the crossings from 5 to 1, and the rapids
     from 3 558 to 3 438 mm. The one left runs from the last gusset back past
     the middle one.
   - A one-step lookahead was tried and made every sample sheet worse. It
     judges a part by its corner, but the cut now ends on the edge facing the
     next part, so the estimate is wrong.
+- **Routing (`routeRapids: true`).** A rapid that would pass over a cut part,
+  or come within a kerf of one, goes around the cut parts instead.
+  - **Waypoints.** The candidates are the corners of each cut part's convex
+    hull grown by a lead-in plus a kerf. A round part is a true circle. The
+    hull's edges are moved out by that margin and meet at mitred corners. A
+    corner sharper than 90° gets extra tangents, so the corner is bevelled
+    rather than mitred far out.
+    - Every tangent touches the hull grown round by the margin, so the
+      polygon they bound contains it. Outside it, a path keeps the margin.
+    - A round part, or a hull with more corners than its budget, gets evenly
+      spaced tangents instead. The budget is 16 per part, less when many
+      parts are cut, and 256 nodes in all. At 4 tangents it is the part's
+      grown bounds, which was the old rule.
+    - A waypoint must lie on the sheet and a kerf clear of every cut part.
+  - **Shortest way.** Dijkstra runs over the visibility graph of those
+    corners, testing each leg only when it is reached. Among polygonal
+    obstacles, the shortest path through their vertices is the Euclidean
+    shortest path (Lozano-Pérez and Wesley 1979; de Berg et al.,
+    *Computational Geometry*, ch. 15). Here the obstacles are the grown
+    hulls, an approximation of the part grown round.
+  - **Clearance.** Every leg keeps at least one kerf from every cut part's
+    outline, not merely off it. Before, a leg only had to not cross an
+    outline, so it could run along a cut edge, or leave a round part at a
+    tangent, at almost no distance.
+    - One exception: the first leg starts on the kerf path of the part just
+      cut, half a kerf from its outline. That leg must not cross the part,
+      and must be a kerf clear of it once it is a kerf from its start.
+    - So it can leave square, one more waypoint lies straight out along that
+      part's lead-in, a margin from its start.
+  - **Output.** The waypoints are stored in `rapidVia`. The G-code moves
+    through them, the SVG draws the route, and the summary counts it in
+    `rapidsRouted`. Where no way round exists on the sheet, a rapid over a
+    part is lifted as before. A rapid that only comes near a part stays
+    direct.
+  - **Order.** With routing on, the sheet is planned in full in up to three
+    orders, and the one with the least rapid travel is kept (the first, on a
+    tie):
+    1. nearest-first with the crossing penalty, as without routing;
+    2. nearest-first by routed length: the way round cut parts where the
+       straight rapid to a part's corner passes over one. Straight distance
+       is a lower bound, so a part is routed to only while it could still
+       beat the best so far;
+    3. the better of those two, improved by a 2-opt pass over the parts'
+       centres (Croes 1958; at most 50 rounds). A run holding an island and
+       its host is never reversed, so an island is still cut first.
+
+    So routing never chooses an order with more travel than the penalty
+    order. Without routing, the plan is byte-identical to before.
+
+Measured with routing on, against `fb60914` (the bounding-box router).
+Rapid travel is in mm. "Tight legs" are rapid legs within a kerf of a cut
+part (outside the exempt start), checked independently:
+
+| sheet | parts | before | after | tight legs before → after |
+| --- | ---: | ---: | ---: | ---: |
+| workshop (`examples/cnc-plasma-workshop`) | 12 | 3 483.5 | 3 381.2 | 3 → 0 |
+| README figure (nest in holes) | 21 | 4 107.0 | 3 990.4 | 8 → 0 |
+| 40 gussets, 1 250 × 1 250 | 40 | 5 751.1 | 4 681.6 | 0 → 0 |
+| plates, discs, L-brackets, tabs | 24 | 5 858.1 | 4 476.2 | 8 → 0 |
+| rings, washers, bars | 24 | 6 405.0 | 4 283.9 | 14 → 0 |
+| frames, keys, triangles | 26 | 3 844.5 | 3 654.9 | 8 → 0 |
+| worst case: 64 parts, 16 crossings | 64 | 8 037.7 | 7 458.8 | 18 → 0 |
+
+On the workshop sheet, 2-opt takes the gussets right to left, so the rapid
+over gusset-2 is gone. One rapid remains routed, a 5.5 mm step out from a
+slat just cut.
+
+Planning time is the median of 21 runs on Node 22. The worst case is mostly
+the crossing tests of the penalty order. Those are now made once per
+candidate per step, not once per sort comparison, with the same result.
+
+| sheet | without routing, before → after | with routing, before → after |
+| --- | ---: | ---: |
+| workshop | 1.0 → 0.9 ms | 1.2 → 3.9 ms |
+| README figure | 1.7 → 1.2 ms | 2.9 → 15 ms |
+| worst case, 64 parts | 128 → 26 ms | 298 → 134 ms |
+
+Tried and rejected, measured on the same sheets:
+
+- **Hulls with the old crossing-only rule** (step 1 alone). It never made a
+  sheet worse (rings 6 405 → 6 077 mm, plates 5 858 → 5 658 mm). But legs
+  came as close as 0.01 mm to cut parts, so it is kept only together with
+  the clearance rule. That rule costs 0 to 59 mm a sheet.
+- **Routed length alone as the order cost.** Rings went from 6 136 to
+  5 325 mm and frames from 3 874 to 3 655 mm. But the worst case got 24 mm
+  worse, so it is one of the orders tried, not the rule.
+- **A fixed extra cost per routed rapid**, added to the routed length. Only
+  91–109 mm avoided the worst-case regression. A window that narrow is fitted
+  to the samples, not a rule.
+- **Unpruned routed costs** (routing to every candidate at every step).
+  Same plans, but 1.4 s on the worst case instead of 43 ms.
+- **2-opt over the parts' lower-left corners** instead of their centres.
+  31 927 mm in all with centres against 33 084 mm with corners; corners won
+  only on the frames sheet, by 9 mm. Running both costs a further full plan.
+- **2-opt judged by full replanning of each move.** Not tried: it would cost
+  a full plan per candidate move, thousands per sheet.
+- **Limit.** A layered order can avoid a crossing that none of the three
+  orders avoids. An example is the strip test: a part below a full-width
+  strip, one above, and the part below cut last. That rapid is lifted.
+
 - **Envelope.** Every compensated point and pierce point must stay on the sheet.
 - **Neighbours.** A lead-in may not pierce another part's material, nor come
   within the kerf of its outline. Leave more gap between parts than the
@@ -132,7 +225,8 @@ parts where it can.
     cut. The simulator chords arcs itself, so it shows no time gain; a real
     controller does slow down on long runs of tiny segments.
 - `toolpathSvg(tp)`: the sheet, the cuts (outer contours blue, holes red), lead-ins, dashed
-  rapids, pierce points and the cut order. Text is escaped.
+  rapids, pierce points and the cut order. Text is escaped. A pierce-order label that would overlap an
+  earlier one, as with two lead-ins a few mm apart, moves down a line.
 - `toolpathSummary(tp)`: parts, pierces, cut and rapid length, the rapids over
   cut parts (`rapidsOverCut`), and a time estimate.
 
