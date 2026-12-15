@@ -59,7 +59,10 @@ approved program to its exact bytes by SHA-256. `src/cam/dxf.js` writes DXF R12
 for job shops and reads DXF drawings back into cut profiles, and `src/cam/nest.js`
 nests parts onto sheets. `src/cam/approval.js` is the Ephor opt-in: the
 `cam.load` hold for a job, and the loader's fail-closed gate before a program
-starts. It is a planning aid, not a cut chart; see
+starts. `src/cam/chart.js` reads process settings from a cut chart the person
+supplies (`ragbaz.cut-chart/1`, from their torch's manual or their own test
+cuts) and flags a process that strays from it. It is a planning aid and ships
+no cut chart of its own; see
 [`docs/CAM-PLASMA.md`](docs/CAM-PLASMA.md) and the workshop example in
 `examples/cnc-plasma-workshop/cam/`.
 

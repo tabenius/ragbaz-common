@@ -289,12 +289,57 @@ true-shape nester: parts do not interlock, a part in a hole is placed by its
 bounding box, and nothing goes into the holes of a part that is itself in a
 hole.
 
+## Cut charts: bring your own
+
+`src/cam/chart.js` (`@ragbaz/common/cam/chart`) reads process settings from a
+`ragbaz.cut-chart/1` the person supplies. It ships no chart. Settings depend on
+the torch, its consumables and the gas. A number built into a library would
+read as a recommendation for torches it was never measured on.
+
+```js
+{
+  version: 'ragbaz.cut-chart/1', units: 'mm',
+  torch: 'the torch and consumables the rows are for',
+  source: 'where the numbers come from: the manual and page, or test cuts and date',
+  rows: [
+    { material: 'Mild steel', amps: 45, thickness: 6, kerf: 1.5, feedRate: 1600,
+      pierceDelay: 0.6, pierceHeight: 3.8, cutHeight: 1.5, arcVoltage: 125 },
+  ],
+}
+```
+
+Each row needs:
+- material, thickness, kerf, feedRate, pierceDelay, pierceHeight and
+  cutHeight, within the same limits as `validateProcess`.
+
+`amps` and `arcVoltage` are optional. `arcVoltage` is recorded but not used
+yet, because torch height control is not covered.
+
+Two rows for the same material, current and thickness are refused. Material
+names match case-insensitively, with runs of spaces treated as one.
+
+- `processFromChart(chart, {material, thickness, amps}, base)` returns `{process, source, torch, rows, interpolated}`.
+  - The chart supplies kerf, feed, pierce delay and the two heights.
+  - `base` supplies the machine-side settings: safeHeight, leadIn, rapidRate and an optional clearHeight. It may not override the chart.
+  - Between two rows of the same material and current, the settings are interpolated linearly by thickness.
+  - Outside the charted thicknesses the request is refused, never extrapolated.
+  - A material charted at several currents needs `amps`.
+- `checkProcessAgainstChart(chart, query, process)` returns `{ok, findings, source}`. It names each setting outside the tolerance:
+  - kerf ±0.3 mm;
+  - feed ±15 %;
+  - pierce delay ±50 % or 0.2 s;
+  - heights ±0.5 mm (pierce) and ±0.3 mm (cut).
+
+  A cut the chart doesn't cover is a finding, not a pass. This is the review
+  step for a process an AI proposes: the person's own chart is the reference,
+  and `source` says which one it was.
+
 ## Not covered
 
 True-shape nesting, arc-aware kerf offsetting (arcs are offset as short
 lines and refitted in the G-code), common-line cutting, torch height
-control, routing rapids around cut parts (they are lifted instead), bevel cutting, and material-specific cut
-charts. The output is a planning aid. A person checks the G-code against
+control, routing rapids around cut parts (they are lifted instead), bevel cutting, and
+built-in cut charts (bring your own; see above). The output is a planning aid. A person checks the G-code against
 their own machine, torch and material before cutting. Plasma cutting needs
 fume extraction, eye protection and a fire watch, and nothing here replaces those.
 
@@ -309,6 +354,8 @@ trusted:
 2. **Plan.** `planPlasmaCut` is deterministic. The agent cannot change kerf
    rules, the cut order or the envelope checks, only the inputs.
 3. **Review.** A person reads the SVG preview, the summary and the warnings.
+   A process the agent proposes is compared with the person's own cut chart
+   (`checkProcessAgainstChart`), and every finding is shown.
 4. **Check.** `checkGcode` simulates the program on the machine, and
    `createCamJob` binds the exact bytes by SHA-256. Hand-written or
    AI-written G-code goes through the same check.
