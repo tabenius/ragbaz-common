@@ -16,6 +16,8 @@
 // backward passes), reporting how much of the cut runs at the programmed feed.
 // Slow corners leave dross, so that fraction is a quality signal, not only a
 // time one. It is a model: a real controller's look-ahead differs in detail.
+//
+// Guide and examples: https://ragbaz.cc/packages/common/cam/gcode
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_LINES = 200000;

@@ -12,6 +12,8 @@
 // represent (open contours, branching ends, block inserts, splines and
 // ellipses) with a reason, rather than guessing. Everything it returns still
 // goes through validateCutProfile.
+//
+// Guide and examples: https://ragbaz.cc/packages/common/cam/dxf
 
 import { validateCutProfile, PROFILE_VERSION } from './plasma.js';
 
