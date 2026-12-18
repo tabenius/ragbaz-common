@@ -86,7 +86,9 @@
     "./rendering/lazy-notations": "./demo/markdoc-ragbaz/lazy-notations.js",
     "./widgets/product": "./src/widgets/product.js",
     "./widgets/product.css": "./src/widgets/product.css",
-    "./widgets/product-copy": "./src/widgets/product-copy.js"
+    "./widgets/product-copy": "./src/widgets/product-copy.js",
+    "./widgets/substrate-report": "./src/widgets/substrate-report.js",
+    "./schemas/substrate-report": "./schemas/substrate-report.v1.schema.json"
   },
   "scripts": {
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
