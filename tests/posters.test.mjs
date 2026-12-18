@@ -3,8 +3,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PNG } from "pngjs";
 import jsQR from "jsqr";
-import { qrSVG, qrMatrix, qrPath } from "../src/posters/qr.js";
+import { qrSVG, qrMatrix, qrPath, isColour } from "../src/posters/qr.js";
 import { renderPosterSVG, parsePiece, listPieces } from "../src/posters/poster.js";
+
+test("isColour accepts only hex colours", () => {
+  for (const c of ["#111", "#1111", "#111111", "#11111180"]) assert.ok(isColour(c), c);
+  for (const c of ["111111", "#11", "red", "#gggggg", "", null, undefined]) assert.ok(!isColour(c), String(c));
+});
+
+test("qrSVG refuses a non-hex colour rather than inlining it", () => {
+  assert.throws(() => qrSVG("https://ragbaz.cc", { dark: '"/><script>' }), TypeError);
+  assert.throws(() => qrSVG("https://ragbaz.cc", { bg: "red" }), TypeError);
+  assert.ok(qrSVG("https://ragbaz.cc", { dark: "#224466", bg: "" }).includes('fill="#224466"'));
+});
 
 test("qrMatrix encodes a scannable matrix with a quiet zone", () => {
   const m = qrMatrix("https://detcordon.ragbaz.cc", "H");

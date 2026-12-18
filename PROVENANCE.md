@@ -17,7 +17,7 @@ in `marks.js` are the design system's monochrome + brand-coloured SVGs.
 never the package index, so it pulls no Node renderers (fs/zlib/pngjs) and bundles
 into a Worker. `qrcode` is the one new runtime dependency; `jsqr`/`pngjs` are
 dev-only, for the decode round-trip test. No route, auth rule or verifier was
-copied — this is additive rendering only.
+copied — this is additive rendering only. `qrSVG` and `isColour` refuse any non-hex colour so a colour can never carry markup into an SVG attribute; which *targets* a QR may encode stays product policy in the consumer (AGENTS.md invariant 1).
 
 ### Terminal command widget (2026-11-23)
 
