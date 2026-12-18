@@ -1,0 +1,24 @@
+protocol: ragbaz-cooperation/0.1
+id: chatgpt-20261218-substrate-report-001
+task: rc-substrate-report
+actor:
+  participant: chatgpt-20261218-root
+  role: implementer
+  session: hosted-20261218
+context:
+  repository: tabenius/ragbaz-common
+  branch: feat/portable-substrate-report
+  observed_commit: 0340a1f47acaa90eb737fdef3f87f0175e076137
+kind: result
+status: proposed
+basis: observation
+scope:
+  paths: [src/widgets/substrate-report.js, src/widgets/fleet-dashboard.js, schemas/substrate-report.v1.schema.json]
+summary: Portable declarations shared with the fleet view; not test evidence.
+body: Frog CLI unavailable; no lock claimed. Dedicated review branch. Consumers must pin exact source.
+validation:
+  performed: [standalone contract tests]
+  not_performed: [live storage and recovery qualification]
+next:
+  owner: human-owner
+  action: Review CI and consumer pin updates.

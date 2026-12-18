@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ragbaz.cc/contracts/substrate-report/v1",
+  "title": "Portable implementation declaration; not verification",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "producer",
+    "substrates"
+  ],
+  "properties": {
+    "schema": {
+      "const": "ragbaz.substrate-report/1"
+    },
+    "producer": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "substrates": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "configured",
+          "atomic_create_if_absent",
+          "durable_publication",
+          "range_reads",
+          "range_mode",
+          "transactions",
+          "maximum_object_bytes",
+          "encrypted_at_rest",
+          "independent_recovery",
+          "resumable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "configured": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "atomic_create_if_absent": {
+            "type": "boolean"
+          },
+          "durable_publication": {
+            "type": "boolean"
+          },
+          "range_reads": {
+            "type": "boolean"
+          },
+          "range_mode": {
+            "enum": [
+              "none",
+              "direct",
+              "buffered-verified",
+              "clamped",
+              "unspecified"
+            ]
+          },
+          "transactions": {
+            "type": "boolean"
+          },
+          "maximum_object_bytes": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,19})$"
+              }
+            ]
+          },
+          "encrypted_at_rest": {
+            "type": "boolean"
+          },
+          "independent_recovery": {
+            "type": "boolean"
+          },
+          "resumable": {
+            "type": "boolean"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "range_reads": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "range_mode": {
+                  "enum": [
+                    "direct",
+                    "buffered-verified",
+                    "clamped"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "range_mode": {
+                  "enum": [
+                    "none",
+                    "unspecified"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

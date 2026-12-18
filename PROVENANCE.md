@@ -699,3 +699,12 @@ preferences are preserved. Frog remains the preferred task/lock mechanism; its
 absence must be recorded, with branch-isolated work and no claim of a held lock.
 The YAML envelope and coordination paths are conventions; no transport, terminal
 attachment, autonomous polling, or executable Glither integration is implied.
+
+### Portable substrate declarations (2026-12-18)
+
+Additive shared contract and fleet projection derived from the distinct native,
+browser and Dash substrate capability implementations. Existing implementation
+capability methods and Dash endpoint remain compatible; the portable report is a
+separate exact, credential-free projection. No new authorization or recovery
+claim is introduced. Frog CLI was unavailable in the hosted session; scope is
+isolated on a dedicated PR branch, not an asserted lock.

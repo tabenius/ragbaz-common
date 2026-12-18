@@ -596,3 +596,10 @@ The tag selects render data from the host. It never makes a network request or
 grants publication access. Import `@ragbaz/common/widgets/product.css` to style
 the card and call `bindProductCopy(root)` from
 `@ragbaz/common/widgets/product-copy` to enable the shared clipboard behavior.
+
+### Substrate declaration reports
+
+Use `@ragbaz/common/widgets/substrate-report` to validate and project the
+portable `ragbaz.substrate-report/1` contract. The fleet dashboard accepts
+this document as a declaration, not a passed verification. See
+[the dashboard contract](docs/FLEET-DASHBOARD-V2.md#substrate-declarations).

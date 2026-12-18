@@ -24,3 +24,15 @@ disclosure before copying or sharing. No automatic save/publication.
 Hosts own authorization and may pass a bounded document set. The file picker
 reads only explicit local selection (2 MiB, 64 files, 256 documents), and
 clears on unmount. No network or storage is used by the renderer.
+
+## Substrate declarations
+
+The shared `ragbaz.substrate-report/1` schema and strict runtime validator accept
+only bounded producer/adapter identifiers, explicit booleans, configuration
+state (nullable), range mode and a nullable decimal-string u64 size limit.
+No free-form paths, URLs, credentials or identity fields are accepted.
+The report is an implementation declaration, *not* an observation of health,
+permission, durability or successful independent recovery. False means not
+guaranteed; null limit is unspecified, not unlimited. The validator additionally
+checks unique adapter IDs and the exact u64 ceiling. Fleet projects it alongside
+CI and preservation evidence without treating the declaration as test evidence.
