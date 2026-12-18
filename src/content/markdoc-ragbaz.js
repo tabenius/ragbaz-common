@@ -3,7 +3,7 @@ import { PRODUCT_ID, renderProductCard } from '../widgets/product.js';
 import Markdoc from '@markdoc/markdoc';
 import { parseDocument as parseYAML } from 'yaml';
 import { TOKENIZER_DEFAULTS } from './markdoc.js';
-import { VISUALIZATION_FORMATS, parseVisualization, visualizationGraphic, isSafeSVGAttribute } from './visualizations.js';
+import { infiniGraph, VISUALIZATION_FORMATS, parseVisualization, visualizationGraphic, isSafeSVGAttribute } from './visualizations.js';
 
 export const CONTRACT = 'ragbaz.document/1';
 export const LIMITS = Object.freeze({ bytes: 1_000_000, nodes: 20000, depth: 48, resources: 24, timeout: 8000 });
@@ -607,8 +607,41 @@ export async function renderDocument(source, options = {}) {
     const excerpt = Number.isInteger(line) ? parsed.source.split('\n').slice(line, (end ?? line) + 1).join('\n') : node.tag || node.type;
     return new Markdoc.Tag('aside', { class: 'refusal' }, [new Markdoc.Tag('strong', {}, [message]), new Markdoc.Tag('pre', {}, [excerpt])]);
   };
+  function graphFigure(record, index, format, source) {
+    const tag = (name, children) => new Markdoc.Tag(name, {}, children);
+    const graphic = visualizationGraphic(record, { id: `viz-${index}` });
+    const table = record.data ? [tag('table', [tag('thead', [tag('tr', record.fallback.columns.map(c => tag('th', [c])))]), tag('tbody', record.fallback.rows.map(row => tag('tr', row.map(value => tag('td', [String(value)])))))])] : [];
+    const interactive = record.data && visualization.interactive.has(format) ? [
+      new Markdoc.Tag('div', { class: 'visualization-interactive', 'data-visualization': `viz-${index}`, role: 'img', 'aria-label': record.alt }, []),
+      new Markdoc.Tag('template', { 'data-visualization': 'spec', 'data-id': `viz-${index}`, 'data-format': format }, [source]),
+    ] : [];
+    const note = graphic
+      ? `static SVG baseline${interactive.length ? ' and installed interactive adapter' : '; library adapter not installed'}. Exact values remain in the table.`
+      : 'source-only; no graphical renderer installed. Source is shown verbatim.';
+    return new Markdoc.Tag('figure', { class: 'visualization' }, [tag('figcaption', [record.alt]), ...(graphic ? [toTag(graphic)] : []), ...interactive, tag('p', [`${format} · ${note}`]), ...table, tag('pre', [tag('code', [source])])]);
+  }
   const tags = Object.create(null);
   for (const name of parsed.tags) {
+    if (name === 'infini' && visualization && options.visualizations.infini) {
+      tags.infini = {
+        selfClosing: true,
+        attributes: { src: { type: String, required: true }, view: { type: String }, layout: { type: String }, poster: { type: String } },
+        transform(node) {
+          const { src, view = '0', layout = 'preset' } = node.attributes;
+          const files = options.visualizations.infini;
+          if (Object.keys(node.attributes).some(k => !['src','view','layout','poster'].includes(k)) ||
+              typeof src !== 'string' || !/^[a-zA-Z0-9_-]{1,80}\.json$/.test(src) || !Object.hasOwn(files, src) ||
+              typeof view !== 'string' || !/^(0|[1-9]\d?)$/.test(view) || layout !== 'preset') return refuse(node, 'Unavailable infini attachment or view');
+          try {
+            const record = infiniGraph(files[src], Number(view));
+            const index = ++visualizationIndex;
+            visualizations.push(record);
+            return graphFigure(record, index, record.format, JSON.stringify(record.data));
+          } catch { return refuse(node, 'Invalid infini graph'); }
+        },
+      };
+      continue;
+    }
     if (name === 'product') {
       tags.product = {
         selfClosing: true,
@@ -685,17 +718,7 @@ export async function renderDocument(source, options = {}) {
         try {
           const record = parseVisualization(format, source, { alt: visualization.descriptions[index] });
           visualizations.push(record);
-          const tag = (name, children) => new Markdoc.Tag(name, {}, children);
-          const graphic = visualizationGraphic(record, { id: `viz-${index}` });
-          const table = record.data ? [tag('table', [tag('thead', [tag('tr', record.fallback.columns.map(c => tag('th', [c])))]), tag('tbody', record.fallback.rows.map(row => tag('tr', row.map(value => tag('td', [String(value)])))))])] : [];
-          const interactive = record.data && visualization.interactive.has(format) ? [
-            new Markdoc.Tag('div', { class: 'visualization-interactive', 'data-visualization': `viz-${index}`, role: 'img', 'aria-label': record.alt }, []),
-            new Markdoc.Tag('template', { 'data-visualization': 'spec', 'data-id': `viz-${index}`, 'data-format': format }, [source]),
-          ] : [];
-          const note = graphic
-            ? `static SVG baseline${interactive.length ? ' and installed interactive adapter' : '; library adapter not installed'}. Exact values remain in the table.`
-            : 'source-only; no graphical renderer installed. Source is shown verbatim.';
-          return new Markdoc.Tag('figure', { class: 'visualization' }, [tag('figcaption', [record.alt]), ...(graphic ? [toTag(graphic)] : []), ...interactive, tag('p', [`${format} · ${note}`]), ...table, tag('pre', [tag('code', [source])])]);
+          return graphFigure(record, index, format, source);
         } catch (error) { return refuse(node, error.message); }
       }
       return new Markdoc.Tag('pre', {}, [new Markdoc.Tag('code', {}, [source])]);

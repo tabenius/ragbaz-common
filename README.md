@@ -603,3 +603,9 @@ Use `@ragbaz/common/widgets/substrate-report` to validate and project the
 portable `ragbaz.substrate-report/1` contract. The fleet dashboard accepts
 this document as a declaration, not a passed verification. See
 [the dashboard contract](docs/FLEET-DASHBOARD-V2.md#substrate-declarations).
+
+## [Fleet Canvas](https://ragbaz.cc/fleet/)
+
+[Offline example and data](demo/infini-fleet/README.md) · [Products](https://ragbaz.cc/fleet/#products)
+
+Pass only authorized JSON strings to `renderDocument(source, { visualizations: { infini: { 'fleet.json': json }, interactive: ['cytoscape'] } })`. The opt-in tag `{% infini src="fleet.json" view="0" /%}` selects a zero-based view. The v0 projection uses the existing graph limits, SVG, table and optional lazy viewer. No network resolution. The standalone export retains authored coordinates, themes, repository inspector and keyboard navigation. The shared graph projection uses automatic layout and ignores poster hints and private metadata. The named export `infiniGraph(json, index)` lives in `@ragbaz/common/content/visualizations`.

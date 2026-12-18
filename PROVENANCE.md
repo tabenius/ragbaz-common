@@ -708,3 +708,7 @@ capability methods and Dash endpoint remain compatible; the portable report is a
 separate exact, credential-free projection. No new authorization or recovery
 claim is introduced. Frog CLI was unavailable in the hosted session; scope is
 isolated on a dedicated PR branch, not an asserted lock.
+
+### Fleet Canvas · 2026-12-18
+
+Adapted the [artifacts #21 example](https://github.com/tabenius/artifacts/tree/ed5bd85f3519484c83945b1c93d1b6b6ba4d5409/doc/plans/infini-fleet) as the maintained demo. The design draft remains in artifacts. Added opt-in host-supplied graph projection without changing existing fence formats. Frog CLI unavailable in this workspace. Integration isolated on feat/fleet-canvas.
