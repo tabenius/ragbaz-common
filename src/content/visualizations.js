@@ -337,3 +337,23 @@ export function visualizationHTML(record, { id } = {}) {
   const projection = graphic ? serializeVisualizationGraphic(graphic) : '';
   return `<figure class="visualization"><figcaption>${escape(value.alt)}</figcaption>${projection}<p>${escape(value.format)} · ${graphic ? 'static SVG baseline' : 'source-only'}; library adapter not installed.${value.data ? ' Exact values remain in the table.' : ' Source is shown verbatim.'}</p>${table}<details open><summary>Inspect visualization source</summary><pre><code>${escape(value.source)}</code></pre></details></figure>`;
 }
+
+/** Project an authorized inline attachment into the existing data-only graph profile. */
+export function infiniGraph(source, index = 0) {
+  if (typeof source !== 'string' || source.length > 262144 || encoder.encode(source).length > 262144) fail('infini attachment budget');
+  const doc = JSON.parse(source);
+  inspect(doc);
+  if (doc?.schema !== 'ragbaz.infini.example.v0' || !Array.isArray(doc.views) || doc.views.length > 32 ||
+      !Number.isSafeInteger(index) || index < 0 || !doc.views[index]) fail('invalid infini view');
+  const { title, nodes, edges } = doc.views[index];
+  if (!Array.isArray(nodes) || !Array.isArray(edges)) fail('invalid infini graph');
+  const graph = {
+    nodes: nodes.map(({ id, label }) => ({ id, label })),
+    edges: edges.map(({ source, target, label, proposed }) => {
+      if (proposed !== undefined && typeof proposed !== 'boolean') fail('invalid proposal flag');
+      if (label !== undefined) text(label);
+      return { source, target, label: proposed ? 'Proposed · ' + (label || 'link') : label };
+    }),
+  };
+  return parseVisualization('cytoscape', JSON.stringify(graph), { alt: text(title) });
+}
