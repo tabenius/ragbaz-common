@@ -3,6 +3,22 @@
 Where each piece came from, and what changed. Recorded so a future reader can
 tell a deliberate divergence from an accident.
 
+### Posters module (2026-12-18)
+
+`src/posters/` lifts the server-side RAGBAZ poster renderer out of `www.ragbaz`
+(prototyped there as `lib/posters/`), so the museum, the site and future workers
+share one implementation. It renders A4 poster SVGs (units in mm, fonts embedded
+as base64) and a parametric QR that binds to a product URL at render time rather
+than being pre-baked. The copy matrix in `content.js` is ported from
+`ragbaz-design-system/posters/content.py` (the offline PDF bake); the brand marks
+in `marks.js` are the design system's monochrome + brand-coloured SVGs.
+
+`qr.js` imports only `qrcode`'s pure core encoder (`qrcode/lib/core/qrcode.js`),
+never the package index, so it pulls no Node renderers (fs/zlib/pngjs) and bundles
+into a Worker. `qrcode` is the one new runtime dependency; `jsqr`/`pngjs` are
+dev-only, for the decode round-trip test. No route, auth rule or verifier was
+copied — this is additive rendering only. `qrSVG` and `isColour` refuse any non-hex colour so a colour can never carry markup into an SVG attribute; which *targets* a QR may encode stays product policy in the consumer (AGENTS.md invariant 1).
+
 ### Terminal command widget (2026-11-23)
 
 Extracted from the copyable command snippets shown in Dash's Frog and MCP

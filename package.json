@@ -1,6 +1,6 @@
 {
   "name": "@ragbaz/common",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "license": "GPL-3.0-or-later",
   "type": "module",
@@ -86,7 +86,10 @@
     "./rendering/lazy-notations": "./demo/markdoc-ragbaz/lazy-notations.js",
     "./widgets/product": "./src/widgets/product.js",
     "./widgets/product.css": "./src/widgets/product.css",
-    "./widgets/product-copy": "./src/widgets/product-copy.js"
+    "./widgets/product-copy": "./src/widgets/product-copy.js",
+    "./posters": "./src/posters/index.js",
+    "./posters/qr": "./src/posters/qr.js",
+    "./posters/poster": "./src/posters/poster.js"
   },
   "scripts": {
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
@@ -107,7 +110,8 @@
   "dependencies": {
     "@markdoc/markdoc": "0.5.10",
     "@simplewebauthn/server": "13.3.3",
-    "yaml": "2.9.1"
+    "yaml": "2.9.1",
+    "qrcode": "^1.5.4"
   },
   "peerDependencies": {
     "@codemirror/autocomplete": "^6.20.4",
@@ -178,6 +182,8 @@
     "reactflow": "^11.11.0",
     "three": "0.180.0",
     "tsx": "^4.23.15",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "jsqr": "^1.4.0",
+    "pngjs": "^7.0.0"
   }
 }
