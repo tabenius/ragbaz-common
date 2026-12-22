@@ -55,12 +55,14 @@ const fixture = '# Portable fixture\n\nExact **åäö** words.\n\n| A | B |\n|--
 // (1 409 since the previous freeze).
 // Infini attachment hook, 69f8780. CI 50254038668 verified all five themes
 // against f6c8f39 outside embedded scripts. CI 50254045835 reproduced the bytes.
+// Fullscreen graph controls f0a8163. Both CI jobs 157504301394 and
+// 157504276679 reproduced these hashes with unchanged non-script output.
 const expected = {
-  'markdoc-ragbaz-sci-tufte': 'ef83178fb2f2589a7f777992d0c7ce1ca254ea6ef9bdccc58459cac30ced6d8f',
-  heartfulness: '5132e54bfbba98828dd106a5beb8bb546354d8b3055318b887e2a690f965e2d6',
-  'aether-prima-materia': 'b85153f3b80face0cee9cdeceafea696e5d90ad687c2bdbda2f52f6b71921ab3',
-  'aether-sun-and-moon': 'd9c250c76feb93e1038dc78deb28a0804aedd6a50f5b1f1b0f20cac4e0dfbc7b',
-  'aether-blackening': 'fe5517a40819b37d7284d0b3f2fdd83235412ca35b19461da19dd101c274245f',
+  'markdoc-ragbaz-sci-tufte': '2ee379a7295b39c4d49e5d0a65195179fb5774626e75adeb00e875349bcf1465',
+  heartfulness: 'f4401ddabcef15c9dfed30bdd105f77641df20f6a39aef96658307d583216648',
+  'aether-prima-materia': '1e5fb3ee5566f295430fabc357efafef698cdda94c4ca6cd44d1639096247c68',
+  'aether-sun-and-moon': '24793bef9f68f6ae73a6a1ea00912e8e802dc7e10276ae5a55aab856eb42c298',
+  'aether-blackening': 'd9582451fe33bfccece393b4a0efd3b9b8e5f63b3d18b317b44570aac63ab02d',
 };
 const base = JSON.parse(await readFile(new URL('../demo/markdoc-ragbaz/registry.json', import.meta.url), 'utf8'));
 
