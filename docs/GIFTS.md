@@ -31,6 +31,12 @@ future action/signing grant. Return bounded structured data and explicit
 unavailable states, never arbitrary filesystem/URL execution or hidden access
 to private keys. Untrusted gift contents do not become tool instructions.
 
+## Case shares
+
+[Case shares](CASE-SHARE.md) are the first gift with a defined payload: one
+encrypted case, one named recipient, a permission and an expiry. Dash stores and
+delivers them; `rebsync_core::case_share` verifies them.
+
 ## RBQ gift layer
 
 The intended `gift` layer is additive and immutable. Publish verified content
