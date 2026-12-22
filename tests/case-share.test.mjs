@@ -93,7 +93,12 @@ test('the passphrase entry unlocks the case key and is dropped from stored bytes
   const wrapped = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bytes(`${core.schema}\n${core.id}\npassphrase`) }, kek, caseKey));
   const file = { ...core, recipients: [{ type: 'passphrase', kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt: cs.toBase64(salt) }, iv: cs.toBase64(iv), wrapped: cs.toBase64(wrapped) }] };
   assert.deepEqual(await cs.unlockCaseKey(file, 'syntetisk lösenfras'), caseKey);
+  assert.deepEqual(await cs.unlockCaseKey(file, 'syntetisk lösenfras'.normalize('NFD')), caseKey);
   await assert.rejects(cs.unlockCaseKey(file, 'fel'), /wrong_passphrase/);
+  for (const iterations of [1, 599999, 2000001, 6e5 + 0.5]) {
+    const [entry] = file.recipients;
+    await assert.rejects(cs.unlockCaseKey({ ...file, recipients: [{ ...entry, kdf: { ...entry.kdf, iterations } }] }, 'x'), /unsupported_passphrase_entry/);
+  }
   await assert.rejects(cs.unlockCaseKey(core, 'x'), /no_passphrase_entry/);
   assert.ok(!text(cs.packageBytes(file)).includes('passphrase'));
 });

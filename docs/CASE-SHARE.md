@@ -42,6 +42,10 @@ wrapped = AES-256-GCM(KEK, iv, case key, aad = UTF-8(schema "\n" id "\nx25519"))
 
 An all-zero shared secret is refused.
 
+The owner's own entry has type `passphrase`: PBKDF2-HMAC-SHA-256 over the
+NFC-normalised passphrase, 600,000 to 2,000,000 iterations, a 16-byte salt, and
+the same AES-256-GCM wrap with associated data `schema \n id \n passphrase`.
+
 ### Key card
 
 An Ed25519 signing key and a separate X25519 key, bound by a signature over

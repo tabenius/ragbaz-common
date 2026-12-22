@@ -28,7 +28,9 @@ export const SUBJECT = 'Delat ärende';
 export const PART_BYTES = 256 * 1024;
 export const MAX_PARTS = 128;
 export const MAX_PACKAGE_BYTES = PART_BYTES * MAX_PARTS;
+/** Fewer iterations are refused as weak, more than this as a way to hang the reader. */
 export const PBKDF2_ITERATIONS = 600000;
+export const MAX_PBKDF2_ITERATIONS = 2000000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -123,9 +125,11 @@ export async function unlockCaseKey(value, passphrase) {
   if (!exact(entry, ['type', 'kdf', 'iv', 'wrapped']) || !exact(entry.kdf, ['name', 'hash', 'iterations', 'salt'])) fail('no_passphrase_entry');
   const { kdf } = entry;
   const salt = fromBase64(kdf.salt, 16), iv = fromBase64(entry.iv, 12), wrapped = fromBase64(entry.wrapped, 48);
-  if (kdf.name !== 'PBKDF2' || kdf.hash !== 'SHA-256' || kdf.iterations !== PBKDF2_ITERATIONS || !salt || !iv || !wrapped) fail('unsupported_passphrase_entry');
-  const material = await crypto.subtle.importKey('raw', utf8(passphrase), 'PBKDF2', false, ['deriveKey']);
-  const kek = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: PBKDF2_ITERATIONS }, material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  if (kdf.name !== 'PBKDF2' || kdf.hash !== 'SHA-256' || !Number.isSafeInteger(kdf.iterations)
+    || kdf.iterations < PBKDF2_ITERATIONS || kdf.iterations > MAX_PBKDF2_ITERATIONS || !salt || !iv || !wrapped) fail('unsupported_passphrase_entry');
+  // NFC, as Pieces does: "ö" typed on another keyboard must be the same passphrase.
+  const material = await crypto.subtle.importKey('raw', utf8(passphrase.normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+  const kek = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: kdf.iterations }, material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   try {
     return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: utf8(`${PACKAGE_SCHEMA}\n${id}\npassphrase`) }, kek, wrapped));
   } catch { return fail('wrong_passphrase'); }
