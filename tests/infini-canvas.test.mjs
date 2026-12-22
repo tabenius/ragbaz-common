@@ -41,13 +41,25 @@ test('offline viewer switches maps, keeps focus and cycles palettes', { skip: !e
       await page.click('#plus');
       assert.equal(await focused(), true);
       await page.keyboard.press('h');
-      await page.keyboard.press('f');
+      await page.keyboard.press('0');
       assert.equal(await page.locator('svg:visible').getAttribute('viewBox'), '0 0 1240 825');
       await page.keyboard.press('n');
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');
       assert.equal(await focused(), true);
     }
+    await page.keyboard.press('f');
+    await page.waitForSelector('body.ic-full.ic-idle', {timeout: 6000});
+    await page.mouse.move(400, 280);
+    await page.waitForSelector('body.ic-full:not(.ic-idle)');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('body:not(.ic-full)');
+    assert.equal(await focused(), true);
+    await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', {value:false}));
+    await page.click('#screen');
+    await page.waitForSelector('body.ic-full');
+    await page.keyboard.press('f');
+    await page.waitForSelector('body:not(.ic-full)');
     await page.keyboard.press('t');
     assert.equal(await page.locator('#skin').innerText(), 'Monochrome Paper');
     assert.deepEqual(errors, []);

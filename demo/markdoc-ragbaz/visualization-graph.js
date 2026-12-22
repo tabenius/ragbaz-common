@@ -1,3 +1,4 @@
+import { canvasScreen, screenCSS } from './canvas-screen.js';
 import cytoscape from 'cytoscape';
 const COLORS = Object.freeze(['#2f6f8f', '#b5651d', '#4f7d3a', '#8a4f8f', '#8c2f2f', '#5a5a8c', '#7a5c2e', '#2f7a6f']);
 const observers = new WeakMap();
@@ -75,4 +76,43 @@ function graph(host, record) {
 }
 
 
-export function mount(host, record) { const instance = graph(host, record); return () => { observers.get(host)?.disconnect(); observers.delete(host); instance?.destroy(); }; }
+export function mount(host, record) {
+  const instance = graph(host, record);
+  if (!instance) return () => {};
+  const doc = host.ownerDocument;
+  const frame = doc.createElement('div');
+  const controls = doc.createElement('div');
+  const button = doc.createElement('button');
+  const style = doc.createElement('style');
+  style.textContent = screenCSS;
+  controls.className = 'ic-top';
+  button.type = 'button';
+  button.setAttribute('aria-keyshortcuts', 'f');
+  button.setAttribute('aria-pressed', 'false');
+  const label = doc.createElement('span');
+  label.textContent = 'Fullscreen';
+  const key = doc.createElement('kbd');
+  key.textContent = 'F';
+  button.append(label, ' ', key);
+  controls.append(button);
+  const oldTab = host.getAttribute('tabindex');
+  host.tabIndex = 0;
+  host.classList.add('ic-surface');
+  host.before(frame);
+  frame.append(style, controls, host);
+  const focus = () => host.focus({preventScroll:true});
+  host.addEventListener('pointerdown', focus);
+  const dispose = canvasScreen(frame, button, () => host);
+  instance.resize();
+  return () => {
+    dispose();
+    host.removeEventListener('pointerdown', focus);
+    host.classList.remove('ic-surface');
+    if (oldTab === null) host.removeAttribute('tabindex');
+    else host.setAttribute('tabindex', oldTab);
+    frame.replaceWith(host);
+    observers.get(host)?.disconnect();
+    observers.delete(host);
+    instance.destroy();
+  };
+}
