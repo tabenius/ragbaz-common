@@ -26,6 +26,7 @@
     "./schemas/case-share-vectors": "./schemas/case-share.v1.vectors.json",
     "./schemas/gift-signature-vectors": "./schemas/gift-signature.v1.vectors.json",
     "./handles": "./src/handles.js",
+    "./languages": "./src/languages.js",
     "./http": "./src/request-bounds.js",
     "./webauthn": "./src/webauthn.js",
     "./turnstile": "./src/turnstile.js",
