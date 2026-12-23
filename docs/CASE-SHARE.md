@@ -46,6 +46,22 @@ The owner's own entry has type `passphrase`: PBKDF2-HMAC-SHA-256 over the
 NFC-normalised passphrase, 600,000 to 2,000,000 iterations, a 16-byte salt, and
 the same AES-256-GCM wrap with associated data `schema \n id \n passphrase`.
 
+A package may carry **more than one `passphrase` entry**. A reader tries each
+one. One of them can be a **file recovery code**, whose passphrase is the code in
+canonical form: 20 characters from `0123456789ABCDEFGHJKMNPQRSTVWXYZ` (100
+random bits from `crypto.getRandomValues`, value `& 31`), written
+`XXXXX-XXXXX-XXXXX-XXXXX`. The code is made in the browser, shown once and
+never sent to a server. A reader first tries the text as typed. If removing
+spaces and dashes, upper-casing, and mapping O to 0 and I or L to 1 gives 20
+valid characters, it also tries that canonical form. This is not a schema
+change, so older readers open the file with the code too. A file code is always
+a different code from an account's recovery codes. Those are sent to the server
+at sign-in, so they must never open a file. Changing a file's code means
+encrypting it again. Like every passphrase entry, a recovery-code entry never
+travels with a share. Pieces' encrypted filled templates
+(`ragbaz.mallinstans-krypterad/v1`, pieces.ragbaz `docs/MALLAR.md`) use the same
+shape and rule under their own schema name. Agreed 2026-12-23.
+
 ### Key card
 
 An Ed25519 signing key and a separate X25519 key, bound by a signature over
