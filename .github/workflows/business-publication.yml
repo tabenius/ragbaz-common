@@ -15,12 +15,19 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   publish-fixture:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
@@ -40,7 +47,7 @@ jobs:
             if(!report.clean||report.diagnostics.length||!html.includes("<svg")||!html.includes("Illustrative annual spend")) process.exit(1);
             console.log(JSON.stringify({clean:report.clean,htmlBytes:report.html.bytes,sourceSHA256:report.sourceSHA256,renderSHA256:report.renderSHA256}));
           '
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: business-plan-offline-publication
           path: /tmp/business-plan/
