@@ -90,7 +90,10 @@
     "./widgets/product.css": "./src/widgets/product.css",
     "./widgets/product-copy": "./src/widgets/product-copy.js",
     "./widgets/substrate-report": "./src/widgets/substrate-report.js",
-    "./schemas/substrate-report": "./schemas/substrate-report.v1.schema.json"
+    "./schemas/substrate-report": "./schemas/substrate-report.v1.schema.json",
+    "./widgets/operator-theme.css": "./src/widgets/operator-theme.css",
+    "./widgets/sync-topology": "./src/widgets/sync-topology.js",
+    "./widgets/sync-topology.css": "./src/widgets/sync-topology.css"
   },
   "scripts": {
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",

@@ -182,6 +182,14 @@ rule, decide deliberately whether this package follows.
 
 ## Changelog
 
+### 2026-12-02 — Explorer theme and topology widget
+
+Adapted the palette and topology controls from the Rebsync Sync Explorer
+into shared presentation assets. The widget accepts host-supplied topology
+and uses the shared keyboard contract. The original host theme remains the
+default. Access checks, storage policy and scenario data belong to the
+consuming application.
+
 ### 2026-11-30 — P0 release-gate packaging and demo build
 
 Make `npm run demo:build` reproducible from a clean root `npm ci`: commit
