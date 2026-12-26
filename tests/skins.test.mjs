@@ -42,6 +42,17 @@ test('intensity is clamped to [0, 1], default 0.5', () => {
   assert.equal(skins.parseSkin({ ...good, backdrop: { pattern: 'none', intensity: NaN } }).backdrop.intensity, 0.5);
 });
 
+test('an optional document is kept when a safe id, omitted when absent, and rejects when malformed', () => {
+  assert.equal('document' in skins.parseSkin(good), false); // absent → not added
+  assert.equal(skins.parseSkin({ ...good, document: 'markdoc-ragbaz-sci-tufte' }).document, 'markdoc-ragbaz-sci-tufte');
+  assert.equal(skins.parseSkin({ ...good, document: 'Bad Id!' }), null); // not an id
+  assert.equal(skins.parseSkin({ ...good, document: 42 }), null); // not a string
+  assert.equal(skins.parseSkin({ ...good, document: '../etc/passwd' }), null); // no traversal
+  // The document rides along a shared skin, so a piece and its dashboard match.
+  const withDoc = { ...good, document: 'heartfulness' };
+  assert.deepEqual(skins.decodeSkin(skins.encodeSkin(withDoc)), skins.parseSkin(withDoc));
+});
+
 test('encode/decode is a clean round-trip', () => {
   const code = skins.encodeSkin(good);
   assert.match(code, /^[A-Za-z0-9_-]+$/); // base64url, no padding
