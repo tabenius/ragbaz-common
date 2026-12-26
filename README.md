@@ -77,6 +77,7 @@ const gcode = toolpathGcode(toolpath, { dialect: 'linuxcnc' }); // or 'grbl'
 | Documents | `@ragbaz/common/content/markdoc-ragbaz`, `…/content/visualizations` | Self-contained Markdoc documents with live figures | [ragbaz.cc/packages/common/documents](https://ragbaz.cc/packages/common/documents) |
 | CAD | `@ragbaz/common/content/geometry3d`, `…/content/three-adapter` | 3D CAD scenes in documents; CAD studies (`src/cad-study/`) | [ragbaz.cc/packages/common/cad](https://ragbaz.cc/packages/common/cad) |
 | Identity | `@ragbaz/common/identity`, `…/webauthn`, `…/sessions`, `…/abuse-gate` | Passkeys, sessions, recovery, abuse gate for Workers | [ragbaz.cc/packages/common/identity](https://ragbaz.cc/packages/common/identity) |
+| Theming | `@ragbaz/common/skins` | `ragbaz.skin.v1`: a palette + a palette-driven background texture, with a validator and share codec; self-contained data with no external URLs | — |
 
 The CAM output is a planning aid. Check every program on your own machine,
 torch and material before cutting, and keep fume extraction, eye protection
