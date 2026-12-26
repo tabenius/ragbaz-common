@@ -3,6 +3,16 @@
 Where each piece came from, and what changed. Recorded so a future reader can
 tell a deliberate divergence from an accident.
 
+### ragbaz.skin.v1 gains an optional `document` (2026-12-26)
+
+Additive: a skin may carry an optional `document` naming the reading-copy
+presentation a consumer should prefer for it, so a piece and its surrounding
+dashboard can share one look. `parseSkin` validates it as a safe id only — the
+shared module knows no consumer's template catalogue, so membership is the
+consumer's check — and a present-but-malformed value rejects the whole skin, as
+a bad colour does. Skins without it are unchanged; it rides along the share
+codec. No behaviour of an existing field changed.
+
 ### Terminal command widget (2026-11-23)
 
 Extracted from the copyable command snippets shown in Dash's Frog and MCP

@@ -82,7 +82,18 @@ export function parseSkin(value) {
     if (typeof c !== 'string' || !HEX.test(c)) return null; // a bad colour rejects the whole skin
     palette[key] = c.toLowerCase();
   }
-  return { schema: SCHEMA, id: v.id, label: v.label.trim(), base: v.base, palette, backdrop: { pattern: bd.pattern, intensity } };
+  // Optional: the reading-copy presentation a consumer should prefer for this
+  // skin (so a piece and its dashboard can share one look). A safe id only; the
+  // shared module does not know any consumer's template catalogue, so the
+  // consumer checks membership. A present-but-malformed value rejects the skin.
+  let document;
+  if (v.document !== undefined) {
+    if (typeof v.document !== 'string' || !ID.test(v.document)) return null;
+    document = v.document;
+  }
+  const skin = { schema: SCHEMA, id: v.id, label: v.label.trim(), base: v.base, palette, backdrop: { pattern: bd.pattern, intensity } };
+  if (document !== undefined) skin.document = document;
+  return skin;
 }
 
 const toBytes = (text) => new TextEncoder().encode(text);
