@@ -1,4 +1,9 @@
 /* Opt-in palette for operator surfaces. Removing the attribute restores host defaults. */
+/* Explorer's six core colours (bg, surface, ink, muted, edge, accent) are the
+   single-source ragbaz.skin.v1 built-in `explorer` from ../skins.js — keep them
+   in step; tests/operator-explorer-core.test.mjs fails on drift. The remaining
+   tokens (raised, good, danger, grid, …) are the operator theme's own, richer
+   than the six-key skin palette (plan TH-2/D5). */
 [data-ragbaz-theme="explorer"] {
   color-scheme: dark;
   --ragbaz-theme-bg: #0e1621;
