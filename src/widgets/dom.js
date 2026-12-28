@@ -79,14 +79,21 @@ export function focusAndReveal(selector, root = globalThis.document) {
 
 /**
  * Shared scroll decision for app bars and in-content navigation bars.
- * `undefined` means "keep the previous scroll position" — a small jitter while
- * already past the grace zone must not become a hide/show flip.
+ * Returns `true` to hide, `false` to reveal, or `undefined` to keep the current
+ * position. The bar reveals only near the top of the page (within `grace`), or
+ * while pinned by pointer, focus or an open menu; it hides once scrolled down
+ * past `minScroll`. An upward scroll mid-page is deliberately left unchanged, so
+ * the bar never pops back over the content being read — on-demand reveal there is
+ * the caller's hover hotzone. A sub-`threshold` move in the hysteresis band
+ * (`grace`..`minScroll`) is likewise left unchanged, so jitter never flips it.
  * @param {{ current: number, previous: number, threshold?: number, grace?: number, minScroll?: number, pointerInside?: boolean, focusInside?: boolean, menusOpen?: number }} args
  * @returns {boolean | undefined}
  */
 export function shouldAutoHideChrome({ current, previous, threshold = 8, grace = 60, minScroll = 100, pointerInside = false, focusInside = false, menusOpen = 0 }) {
-  if (Math.abs(current - previous) < threshold && current > grace) return undefined;
-  return current > previous && current > minScroll && !pointerInside && !focusInside && menusOpen === 0;
+  if (pointerInside || focusInside || menusOpen > 0) return false; // pinned visible
+  if (current <= grace) return false; // near the top: the bar belongs on screen
+  if (Math.abs(current - previous) < threshold) return undefined; // ignore jitter
+  return current > previous && current > minScroll ? true : undefined; // hide on the way down; otherwise leave as-is
 }
 
 /**
