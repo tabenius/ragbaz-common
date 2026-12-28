@@ -3,6 +3,18 @@
 Where each piece came from, and what changed. Recorded so a future reader can
 tell a deliberate divergence from an accident.
 
+### App bar auto-hide reveals near the top only (2026-12-28)
+
+Meaning change to `shouldAutoHideChrome` (consumed by the `AppBar` widget). It now
+reveals an auto-hiding bar only near the top of the page (within `grace`), or while
+pinned by pointer, focus or an open menu, and leaves the bar unchanged on an upward
+scroll mid-page. Previously any upward scroll returned "reveal", so the sticky bar
+popped back over the content being read. Hiding is unchanged (past `minScroll` on
+the way down), and the caller's hover hotzone still reveals it on demand anywhere.
+The parameters and the `true` / `false` / `undefined` return contract are
+unchanged. Consumers: the Dash and Pieces app bar (and Rebekah's, which shares the
+widget).
+
 ### ragbaz.skin.v1 gains an optional `document` (2026-12-26)
 
 Additive: a skin may carry an optional `document` naming the reading-copy
