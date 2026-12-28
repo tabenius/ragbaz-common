@@ -47,3 +47,14 @@ test('shouldAutoHideChrome ignores jitter and respects pointer, focus and open m
   assert.equal(shouldAutoHideChrome({ current: 140, previous: 100, menusOpen: 1 }), false);
   assert.equal(shouldAutoHideChrome({ current: 50, previous: 40 }), false);
 });
+
+test('shouldAutoHideChrome reveals near the top only, never on an upward scroll mid-page', () => {
+  // Scrolling up mid-page leaves the bar as-is, so it never pops back over content.
+  assert.equal(shouldAutoHideChrome({ current: 300, previous: 400 }), undefined);
+  // Back near the top, it reveals regardless of direction.
+  assert.equal(shouldAutoHideChrome({ current: 20, previous: 300 }), false);
+  // In the hysteresis band (grace..minScroll) a downward nudge changes nothing.
+  assert.equal(shouldAutoHideChrome({ current: 90, previous: 80 }), undefined);
+  // Past minScroll on the way down, it hides.
+  assert.equal(shouldAutoHideChrome({ current: 160, previous: 150 }), true);
+});
