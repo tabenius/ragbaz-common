@@ -10,7 +10,7 @@ import { WidgetInspectionProvider } from '../src/widgets/inspection';
 import { safeInspectionHref, snapshotState } from '../src/widgets/presentation';
 import { WidgetExample } from '../src/widgets/example';
 import { StatusPill, ActorLabel } from '../src/widgets/visual-language';
-import { WEB_BINDINGS, webTabIndex, webRecordIndex, spatialRecordIndex, KeyboardLegend, EvidenceSummary, relativeDayLabel, TerminalCommand, copyText, AppBar, AppBarMenu, AppBarAvatarMenu, PopoverMenu, Tabs, StateNotice } from '../src/widgets/primitives';
+import { WEB_BINDINGS, webTabIndex, webRecordIndex, spatialRecordIndex, KeyboardLegend, EvidenceSummary, relativeDayLabel, TerminalCommand, copyText, AppBar, AppBarMenu, AppBarAvatarMenu, PopoverMenu, Tabs, StateNotice, Card, CardGrid } from '../src/widgets/primitives';
 
 test('plain widgets render without a graph store and mark inherited mock data', () => {
   const html = renderToStaticMarkup(<AdminWidget data={MOCK_CONTAINER_NODE} />);
@@ -268,4 +268,45 @@ test('state notices map tones to semantic roles without inventing counts', () =>
   assert.ok(empty.includes('data-tone="neutral"'));
   assert.ok(empty.includes('role="status"'));
   assert.ok(!empty.includes('>0<'));
+});
+
+test('Card renders a labelled section with header, action and attention tone', () => {
+  const html = renderToStaticMarkup(
+    <Card title="Needs you" icon={<svg />} action={<a href="#open">Open</a>} tone="attention">
+      <p>body text</p>
+    </Card>,
+  );
+  assert.match(html, /<section[^>]*class="ragbaz-card ragbaz-card--attention"/);
+  assert.match(html, /aria-labelledby="[^"]+-title"/);
+  assert.match(html, /ragbaz-card__head/);
+  assert.match(html, /class="ragbaz-card__heading"[^>]*>Needs you</);
+  assert.match(html, /ragbaz-card__action/);
+  assert.match(html, /body text/);
+});
+
+test('Card without a title or action omits the header and the aria label', () => {
+  const html = renderToStaticMarkup(<Card>only body</Card>);
+  assert.doesNotMatch(html, /ragbaz-card__head/);
+  assert.doesNotMatch(html, /aria-labelledby/);
+  assert.match(html, /ragbaz-card__body">only body</);
+});
+
+test('CardGrid sets the responsive minimum column width and passes a className', () => {
+  const html = renderToStaticMarkup(<CardGrid min="14rem" className="home"><Card>x</Card></CardGrid>);
+  assert.match(html, /class="ragbaz-card-grid home"/);
+  assert.match(html, /--ragbaz-card-min:\s*14rem/);
+});
+
+test('StatusPill severity category maps to tones and keeps the words', () => {
+  const cases: [string, string, string][] = [
+    ['action-required', 'danger', 'Action required'],
+    ['degraded', 'warning', 'Degraded'],
+    ['info', 'neutral', 'Heads up'],
+  ];
+  for (const [state, tone, label] of cases) {
+    const html = renderToStaticMarkup(<StatusPill category="severity" state={state} label={label} source="Fleet attention" />);
+    assert.match(html, new RegExp(`data-tone="${tone}"`));
+    assert.match(html, new RegExp(`data-category="severity"`));
+    assert.match(html, new RegExp(label));
+  }
 });
