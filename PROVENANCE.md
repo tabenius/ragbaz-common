@@ -3,6 +3,18 @@
 Where each piece came from, and what changed. Recorded so a future reader can
 tell a deliberate divergence from an accident.
 
+### Dashboard cards and a severity status pill (2026-12-28)
+
+Additive presentation primitives for fleet dashboards. `Card` (a surface panel
+with an optional icon, title and trailing `action`, and an `attention` tone) and
+`CardGrid` (a responsive auto-fit grid) are new shared widgets, added so Dash's
+Home dashboard and other surfaces share one card look instead of each repo
+growing its own. `StatusPill` gains a `severity` category
+(`action-required`/`degraded`/`info` → danger/warning/neutral tones), the shared
+home for the severity pill Dash had kept locally; the existing `state`, `risk`
+and `priority` categories are unchanged. New exports: `Card`, `CardGrid`. No
+existing export changed meaning.
+
 ### ragbaz.skin.v1 gains an optional `document` (2026-12-26)
 
 Additive: a skin may carry an optional `document` naming the reading-copy

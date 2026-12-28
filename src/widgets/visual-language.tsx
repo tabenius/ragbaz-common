@@ -50,11 +50,16 @@ function statusIcon(state: string): WidgetIconName {
 }
 
 /** State tokens are distinct from prose. A source label prevents authority conflation. */
-export function StatusPill({ state, label, source, category = 'state' }: { state: string; label?: string; source?: string; category?: 'state' | 'risk' | 'priority' }) {
+export function StatusPill({ state, label, source, category = 'state' }: { state: string; label?: string; source?: string; category?: 'state' | 'risk' | 'priority' | 'severity' }) {
   const tone = category === 'risk' ? ({ low: 'success', medium: 'warning', high: 'danger', critical: 'danger', unknown: 'neutral' }[state] ?? 'neutral')
     : category === 'priority' ? ({ low: 'neutral', normal: 'neutral', high: 'warning', critical: 'danger', p0: 'danger', p1: 'warning', p2: 'active', p3: 'neutral' }[state] ?? 'neutral')
+    : category === 'severity' ? ({ 'action-required': 'danger', degraded: 'warning', info: 'neutral' }[state] ?? 'neutral')
     : state === 'merged' ? 'merged' : state === 'draft' ? 'neutral' : state === 'closed' ? 'closed' : state === 'open' ? 'success' : state === 'ongoing' ? 'active' : stateTone(state);
+  const icon: WidgetIconName = category === 'severity'
+      ? (state === 'action-required' ? 'oversight' : state === 'degraded' ? 'issue' : 'clock')
+    : category === 'risk' || category === 'priority' ? (state === 'unknown' ? 'unknown' : 'issue')
+    : statusIcon(state);
   return <span className="ragbaz-status-pill" data-tone={tone} data-state={state} data-category={category} aria-label={source ? `${source}: ${label ?? state}` : undefined}>
-    <WidgetIcon name={category === 'risk' || category === 'priority' ? (state === 'unknown' ? 'unknown' : 'issue') : statusIcon(state)} /><span>{label ?? state.replaceAll('_', ' ')}</span>
+    <WidgetIcon name={icon} /><span>{label ?? state.replaceAll('_', ' ')}</span>
   </span>;
 }

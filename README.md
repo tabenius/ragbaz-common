@@ -476,6 +476,17 @@ may explicitly report `person`, `agent` or `unknown`. Missing actor kinds use a
 generic persona, never inferred human identity. These are presentation hints,
 not identity verification. The demo includes a visual-vocabulary example.
 
+`Card` and `CardGrid` compose a dashboard from summary panels. `Card` is a
+surface panel with an optional icon, title and a trailing `action` (an "Open →"
+link, a refresh button), plus a `tone="attention"` variant with a danger-toned
+leading edge; it labels its region from the title for assistive technology.
+`CardGrid` lays cards out in a responsive grid — columns fit automatically down
+to `min` (default `16rem`), and a child carrying the `ragbaz-card--wide` class
+spans two columns. Both are presentation only: they render what the host passes
+and fetch nothing. For attention summaries, `StatusPill` also accepts
+`category="severity"`, mapping `action-required`, `degraded` and `info` to the
+danger, warning and neutral tones with the words and an icon always shown.
+
 ### Operator themes and sync topology
 
 Import `@ragbaz/common/widgets/operator-theme.css` to make the navy-and-amber
