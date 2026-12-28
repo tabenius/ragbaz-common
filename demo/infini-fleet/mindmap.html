@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Branch room · Infini Canvas</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10292e;color:#f5e6ca;font:15px/1.45 system-ui}
+header,footer,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{padding:12px 18px;background:#102328}
+strong{font:23px Georgia;margin-right:auto}
+small,label,footer{color:#b4ceca}
+button,input,select{background:#18383e;border:1px solid #496467;border-radius:6px;color:inherit;padding:9px;font:inherit}
+button{cursor:pointer}button:hover,button:focus-visible{border-color:#ffca91}
+.primary{background:#ffca91;color:#16292c;font-weight:650}
+main{display:grid;grid-template-columns:1fr 285px}
+section{overflow:hidden;position:relative;background:radial-gradient(#335058 1px,transparent 1px) 0 0/22px 22px}
+svg{display:block;width:100%;height:calc(100dvh - 130px);min-height:420px;touch-action:none;cursor:grab}
+nav{position:absolute;bottom:12px;left:15px}
+aside{padding:20px;background:#132f35;overflow-wrap:anywhere}
+h2{font:25px Georgia;margin:12px 0}
+label{display:block;margin:14px 0 5px}
+input,select,form button{width:100%}
+form button{margin-top:16px}
+#status{color:#ffcb98}
+@media(max-width:760px){main{display:block}svg{height:52dvh;min-height:300px}header{font-size:13px}strong{width:100%}}
+</style>
+<header><strong>☉　Branch room</strong><button id="fresh">New map</button><button id="merge">Merge JSON</button>
+<input hidden id="file" type="file" accept=".json"><button id="save">Save map</button><button id="export">Export Infini</button></header>
+<main><section><svg tabindex="0" aria-label="Mind map; arrows or hjkl pan, plus and minus zoom, 0 fits"></svg>
+<nav><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit · 0</button></nav></section>
+<aside><small id="count"></small><label for="picker">Branch from</label><select id="picker"></select>
+<h2 id="title"></h2><small id="by"></small>
+<form><label for="agent">Contributor (self-declared)</label><input id="agent" required maxlength="32" value="Me">
+<label for="kind">Contribution</label><select id="kind"><option>Proposal</option><option>Question</option><option>Challenge</option><option>Evidence</option><option>Decision</option></select>
+<label for="idea">Idea</label><input required id="idea" maxlength="96" placeholder="One thought per branch">
+<button class="primary">Add branch</button></form>
+<p role="status" id="status">Illustrative map · choose New map to start your own.</p></aside></main>
+<footer>Offline · Save before closing. Share a saved map, then merge returned copies. Infini exports are for viewing only.</footer>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const svg = document.querySelector('svg');
+const schema = 'ragbaz.infini.branches.v1';
+const colors = new Map(Object.entries({Root:'#f4c18b',Proposal:'#75c9ed',Challenge:'#ff9582',Question:'#ceb1ed',Evidence:'#a9d893',Decision:'#ffcf69'}));
+const sample = [
+ ['root',null,'Example','Root','v-BAZ on Crostini'],
+ ['client','root','Planner','Proposal','Use a lightweight client'],
+ ['local','root','Explorer','Proposal','Run services locally'],
+ ['link','client','Reviewer','Challenge','What if the connection drops?'],
+ ['offline','link','Planner','Proposal','Save branches offline'],
+ ['priv','local','Reviewer','Question','Can it run without sudo?']
+].map(([id,parent,agent,kind,idea])=>({id,parent,agent,kind,idea}));
+function combine(current, doc) {
+ if(doc?.schema!==schema || !Array.isArray(doc.nodes) || !doc.nodes.length || doc.nodes.length>200)
+   throw Error('Expected a saved Branch room map (1–200 nodes).');
+ const all=new Map(current.map(n=>[n.id,n]));
+ const validId=s=>typeof s==='string' && /^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(s);
+ const validText=(s,max)=>typeof s==='string' && s.trim() && s.length<=max && !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(s);
+ for(const {id,parent,agent,kind,idea} of doc.nodes){
+   if(!validId(id) || !(parent===null || validId(parent)) || !colors.has(kind) ||
+      (kind==='Root')!==(parent===null) || !validText(agent,32) || !validText(idea,96))
+     throw Error('Invalid branch fields.');
+   const node={id,parent,agent,kind,idea};
+   if(all.has(id) && JSON.stringify(all.get(id))!==JSON.stringify(node))
+     throw Error('Conflicting node '+id+'. Neither version was overwritten.');
+   all.set(id,node);
+ }
+ if(all.size>200) throw Error('Combined map exceeds 200 nodes.');
+ const roots=[...all.values()].filter(n=>n.parent===null);
+ if(roots.length!==1) throw Error('Different roots. Use New map before loading an unrelated file.');
+ const ordered=[];
+ function walk(n){
+   ordered.push(n);
+   const children=[...all.values()].filter(c=>c.parent===n.id);
+   children.sort((a,b)=>a.id<b.id?-1:1).forEach(walk);
+ }
+ walk(roots[0]);
+ if(ordered.length!==all.size) throw Error('Missing parent or cyclic branch.');
+ return ordered;
+}
+let nodes=combine([],{schema,nodes:sample}), selected='root', dirty=false;
+let x=0,y=0,z=1,w,h,drag;
+const active=()=>nodes.find(n=>n.id===selected);
+function camera(){svg.setAttribute('viewBox',[x,y,svg.clientWidth/z,svg.clientHeight/z].join(' '))}
+function fit(){
+ z=Math.min(1.3,svg.clientWidth/(w+52),svg.clientHeight/(h+100));
+ x=(w-svg.clientWidth/z)/2;y=(h-svg.clientHeight/z)/2+18;camera();
+}
+function zoom(f){
+ const next=Math.max(.005,Math.min(3,z*f));
+ x+=svg.clientWidth*(1/z-1/next)/2;y+=svg.clientHeight*(1/z-1/next)/2;z=next;camera();
+}
+function el(parent,tag,attrs,content){
+ const e=document.createElementNS(svg.namespaceURI,tag);
+ for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);
+ if(content)e.textContent=content;
+ parent.append(e);return e;
+}
+function draw(center=false){
+ svg.replaceChildren();let row=0;w=0;
+ const pos=new Map();
+ function place(n,a){
+   const kids=nodes.filter(c=>c.parent===n.id).map(c=>place(c,a+290));
+   const b=kids.length?(kids[0]+kids.at(-1))/2:row++*116;
+   pos.set(n.id,[a,b]);w=Math.max(w,a+238);
+   for(const k of kids)el(svg,'path',{d:'M'+(a+238)+' '+(b+45)+' c26 0 26 '+(k-b)+' 52 '+(k-b),stroke:'#78979a',fill:'none','stroke-width':2});
+   return b;
+ }
+ if(nodes.length)place(nodes[0],0);
+ h=Math.max(1,row*116-26);
+ for(const n of nodes){
+   const [a,b]=pos.get(n.id), color=colors.get(n.kind);
+   const g=el(svg,'g',{transform:'translate('+a+' '+b+')','data-id':n.id,cursor:'pointer'});
+   el(g,'rect',{width:238,height:90,rx:10,fill:n.id===selected?'#254950':'#132f35',stroke:color,'stroke-width':n.id===selected?3:1});
+   el(g,'text',{x:13,y:23,fill:color,'font-size':12},n.kind+' / '+n.agent.slice(0,18));
+   const chars=Array.from(n.idea);
+   for(let i=0;i<2;i++)el(g,'text',{x:13,y:49+i*21,fill:'#fff1d9','font-family':'monospace','font-size':14},chars.slice(i*24,i*24+24).join('')+(i&&chars.length>48?'…':''));
+   el(g,'title',{},n.idea);
+ }
+ $('picker').replaceChildren(...nodes.map(n=>new Option(n.agent+' · '+n.idea,n.id)));
+ $('picker').value=selected;
+ $('title').textContent=active()?.idea||'Name the root idea';
+ $('by').textContent=active()?active().kind+' / '+active().agent:'Or merge a saved map.';
+ $('count').textContent=nodes.length+' NODES · '+new Set(nodes.map(n=>n.agent)).size+' CONTRIBUTORS';
+ $('kind').disabled=!nodes.length;
+ document.querySelector('form button').textContent=nodes.length?'Add branch':'Create root';
+ if(center && active()){const [a,b]=pos.get(selected);z=1;x=a+119-svg.clientWidth/2;y=b+45-svg.clientHeight/2}
+ camera();
+}
+$('picker').onchange=e=>{selected=e.target.value;draw(true)};
+$('fresh').onclick=()=>{
+ if(dirty&&!confirm('Discard unsaved branches?'))return;
+ nodes=[];selected='';dirty=false;draw();$('idea').focus();$('status').textContent='Empty map.';
+};
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault();
+ const id='n'+crypto.randomUUID();
+ try{
+   nodes=combine(nodes,{schema,nodes:[{id,parent:selected||null,agent:$('agent').value.trim(),kind:selected?$('kind').value:'Root',idea:$('idea').value.trim()}]});
+   selected=id;dirty=true;draw(true);$('idea').value='';$('status').textContent='Added. Save map to keep changes.';
+ }catch(err){$('status').textContent=err.message}
+};
+$('merge').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ try{
+   if(file.size>262144)throw Error('File exceeds 256 KiB.');
+   const doc=JSON.parse(await file.text()),before=nodes.length;
+   nodes=combine(nodes,doc);selected ||= nodes[0].id;
+   dirty ||= nodes.length>before;draw();fit();
+   $('status').textContent=(nodes.length-before)+' new nodes. Save to keep the merged copy.';
+ }catch(err){$('status').textContent='No merge: '+err.message}
+};
+function download(name,data){
+ if(!nodes.length)return;
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+ link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+$('save').onclick=()=>download('branches.json',{schema,nodes});
+$('export').onclick=()=>download('mindmap.json',{schema:'ragbaz.infini.example.v0',views:[{
+ title:nodes[0]?.idea,nodes:nodes.map(n=>({id:n.id,label:n.agent+' · '+n.idea})),
+ edges:nodes.slice(1).map(n=>({source:n.parent,target:n.id,label:n.kind,proposed:n.kind==='Proposal'}))
+}]});
+svg.onpointerdown=e=>{
+ if(drag)return;
+ svg.focus();svg.setPointerCapture(e.pointerId);
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,node:e.target.closest('g')?.dataset.id};
+};
+svg.onpointermove=e=>{
+ if(drag?.id!==e.pointerId)return;
+ x-=(e.clientX-drag.x)/z;y-=(e.clientY-drag.y)/z;drag.x=e.clientX;drag.y=e.clientY;camera();
+};
+svg.onpointerup=e=>{
+ if(drag?.id!==e.pointerId)return;
+ if(drag.node){selected=drag.node;draw()}drag=null;
+};
+svg.onlostpointercapture=svg.onpointercancel=()=>drag=null;
+$('plus').onclick=()=>zoom(1.25);$('minus').onclick=()=>zoom(.8);$('fit').onclick=fit;
+svg.onkeydown=e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return;
+ switch(e.key){
+ case 'ArrowLeft':case 'h':x-=60/z;break;
+ case 'ArrowRight':case 'l':x+=60/z;break;
+ case 'ArrowUp':case 'k':y-=60/z;break;
+ case 'ArrowDown':case 'j':y+=60/z;break;
+ case '+':case '=':zoom(1.25);break;
+ case '-':zoom(.8);break;
+ case '0':fit();break;
+ default:return;
+ }
+ e.preventDefault();camera();
+};
+document.onkeydown=e=>{if(e.key==='Escape')svg.focus()};
+window.onresize=camera;draw();fit();
+</script></html>

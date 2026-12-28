@@ -2,6 +2,33 @@
 
 A portable example piece for [Infini-canvas](https://github.com/tabenius/artifacts/blob/ed5bd85f3519484c83945b1c93d1b6b6ba4d5409/doc/plans/INFINI-CANVAS.md). [Download the interactive copy](fleet.html) using GitHub’s **Download raw file** button, then open it locally. [Inspect the graph data](fleet.json).
 
+## Branch room · offline multi-agent mind mapping
+
+[Download mindmap.html](mindmap.html) with **Download raw file** and open it locally.
+No server, sudo or browser extension needed. The v-BAZ / Crostini example is
+illustrative, not evidence that agents ran or agreed.
+
+1. Choose **New map**, name your root and **Save map**. Give each participant
+   the same branches.json. For another session, choose New map then Merge JSON.
+2. Select a card or pick a parent in the sidebar. Add proposals, questions,
+   challenges, evidence or decisions. Names are self-declared, not authentication.
+3. Save each copy separately. Merge returned copies and save the combined result.
+   Changes are in memory until downloaded. Keep originals for recovery.
+4. **Export Infini** creates a view-only mindmap.json for the authorized
+   `{% infini src="mindmap.json" view="0" /%}` attachment path. Review all labels
+   and names before sharing. Neither export sends data anywhere.
+
+Agent interchange: `{"schema":"ragbaz.infini.branches.v1","nodes":[...]}`.
+Append a node such as `{"id":"review1","parent":"client","agent":"Reviewer","kind":"Question","idea":"What survives disconnection?"}`
+to the example. For a new map use an existing parent ID and a fresh unique ID.
+IDs start with an ASCII letter, then letters, digits, underscores or hyphens
+(48 characters total). Agent and idea limits are 32 and 96 UTF-16 units.
+One Root has a null parent. Identical records deduplicate. Conflicting IDs,
+disconnected branches, cycles and different roots reject the entire merge.
+Unknown fields are discarded. Limit: 200 nodes, 256 KiB per input.
+The editor records disagreements; it does not dispatch jobs or adjudicate them.
+Use arrows/hjkl, +/− and 0 on the canvas. Escape leaves text input.
+
 ## Keyboard and appearance
 
 The standalone viewer starts with the map focused. Click a toolbar button or card to return focus to the visible map. Embedded copies wait for interaction. Tab moves through controls normally.
