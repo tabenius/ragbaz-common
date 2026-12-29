@@ -87,6 +87,8 @@ and a fire watch: nothing here replaces those. See
 Contributors: read `AGENTS.md` first, then `PROVENANCE.md` for what was
 extracted from where.
 
+Proposed research integration (not implemented): [contextual reaction pilot](docs/CONTEXTUAL-REACTION-PILOT.md).
+
 ## Why this exists
 
 Fragment is an isolated draft under [`packages/fragment`](packages/fragment/README.md).
